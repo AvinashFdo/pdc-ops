@@ -162,6 +162,83 @@ function buildAssignmentEmailHtml(task, assigneeName) {
 </html>`;
 }
 
+function buildReminderEmailHtml(task, assigneeName, type) {
+  const phaseColors = {
+    P: { bg: "#C2622D", label: "Plan" },
+    D: { bg: "#2E6FA3", label: "Deliver" },
+    C: { bg: "#3A7D5B", label: "Close" },
+  };
+  const pc = phaseColors[task.phase] || phaseColors.D;
+  const phaseColor = pc.bg;
+  const dueDateStr = task.dueDate
+    ? new Date(task.dueDate + "T00:00:00").toLocaleDateString("en-GB", {
+        day: "2-digit", month: "long", year: "numeric",
+      })
+    : "Not set";
+
+  const subject = type === "2day"
+    ? `Reminder: '${task.title}' is due in 2 days`
+    : `Due Today: '${task.title}'`;
+  const message = type === "2day"
+    ? "This is a reminder that the following task is due in 2 days."
+    : "The following task is due today and has not been completed yet.";
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background:#F1F5F9;font-family:'Segoe UI',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#F1F5F9;padding:32px 16px;">
+    <tr><td align="center">
+      <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);max-width:560px;width:100%;">
+        <tr>
+          <td style="background:${pc.bg};padding:24px 32px;">
+            <p style="margin:0;font-size:11px;color:rgba(255,255,255,0.6);letter-spacing:0.1em;text-transform:uppercase;font-weight:600;">NEXT Education Group</p>
+            <h1 style="margin:6px 0 0;font-size:20px;font-weight:700;color:#ffffff;">PDC Operations Manual</h1>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:32px;">
+            <p style="margin:0 0 8px;font-size:15px;color:#1E293B;">Hi ${escHtml(assigneeName)},</p>
+            <p style="margin:0 0 24px;font-size:15px;color:#475569;line-height:1.6;">${message}</p>
+            <table width="100%" cellpadding="0" cellspacing="0" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;margin-bottom:24px;">
+              <tr>
+                <td style="padding:20px 24px;">
+                  <p style="margin:0 0 4px;">
+                    <span style="display:inline-block;padding:2px 10px;border-radius:9999px;font-size:11px;font-weight:700;background:${phaseColor}22;color:${phaseColor};border:1px solid ${phaseColor}44;">${escHtml(pc.label)} &middot; Week ${escHtml(String(task.weekNumber))}</span>
+                  </p>
+                  <h2 style="margin:10px 0 0;font-size:17px;font-weight:700;color:#0C4A6E;">${escHtml(task.title)}</h2>
+                  ${task.description ? `<p style="margin:8px 0 0;font-size:14px;color:#64748B;line-height:1.6;">${escHtml(task.description)}</p>` : ""}
+                  <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;border-top:1px solid #E2E8F0;padding-top:16px;">
+                    <tr>
+                      <td style="font-size:12px;color:#94A3B8;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;padding-bottom:4px;">Due Date</td>
+                    </tr>
+                    <tr>
+                      <td style="font-size:14px;color:#1E293B;font-weight:600;">${escHtml(dueDateStr)}</td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+            <p style="margin:0;font-size:14px;color:#64748B;line-height:1.6;">
+              Please log in to the PDC Operations Manual to update the task status.
+            </p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:20px 32px;background:#F8FAFC;border-top:1px solid #E2E8F0;">
+            <p style="margin:0;font-size:13px;color:#475569;font-weight:600;">PDC Operations Team</p>
+            <p style="margin:4px 0 0;font-size:11px;color:#94A3B8;">NEXT Education Group &middot; This is an automated notification, please do not reply.</p>
+          </td>
+        </tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+
+  return { subject, html };
+}
+
 // ── Users ─────────────────────────────────────────────────────────────────────
 
 async function getUsers() {
@@ -336,9 +413,47 @@ async function deleteTask(id) {
   return response(200, { message: "Task deleted" });
 }
 
+// ── Deadline reminders ────────────────────────────────────────────────────────
+
+async function handleDeadlineReminders() {
+  const result = await db.send(new ScanCommand({ TableName: TASKS_TABLE }));
+  const tasks = result.Items ?? [];
+
+  const today = new Date(Date.now() + 5.5 * 60 * 60 * 1000)
+    .toISOString().slice(0, 10);
+  const twoDaysLater = new Date(Date.now() + (5.5 * 60 + 2 * 24 * 60) * 60 * 1000)
+    .toISOString().slice(0, 10);
+
+  for (const task of tasks) {
+    if (!task.assignees || task.assignees.length === 0) continue;
+
+    let type = null;
+    if (task.dueDate === twoDaysLater) {
+      type = "2day";
+    } else if (task.dueDate === today && task.status !== "Completed") {
+      type = "deadline";
+    }
+    if (!type) continue;
+
+    for (const assignee of task.assignees) {
+      try {
+        const { subject, html } = buildReminderEmailHtml(task, assignee.name, type);
+        await sendEmail([{ name: assignee.name, email: assignee.email }], subject, html);
+      } catch (err) {
+        console.error(`Reminder email failed for ${assignee.email} (task ${task.id}):`, err);
+      }
+    }
+  }
+}
+
 // ── Router ────────────────────────────────────────────────────────────────────
 
 export const handler = async (event) => {
+  if (event.source === "eventbridge" && event.action === "deadline-reminder") {
+    await handleDeadlineReminders();
+    return { statusCode: 200, body: "Done" };
+  }
+
   const method = event.httpMethod;
   const path = event.path ?? "";
 
