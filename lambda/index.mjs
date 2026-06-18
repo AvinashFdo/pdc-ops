@@ -1,8 +1,10 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient,
+  GetCommand,
   ScanCommand,
   PutCommand,
+  QueryCommand,
   UpdateCommand,
   DeleteCommand,
 } from "@aws-sdk/lib-dynamodb";
@@ -12,6 +14,7 @@ const client = new DynamoDBClient({ region: process.env.AWS_REGION ?? "us-east-1
 const db = DynamoDBDocumentClient.from(client);
 
 const USERS_TABLE = process.env.USERS_TABLE;
+const TASKS_TABLE = process.env.TASKS_TABLE;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -26,6 +29,8 @@ function response(statusCode, body) {
     body: JSON.stringify(body),
   };
 }
+
+// ── Users ─────────────────────────────────────────────────────────────────────
 
 async function getUsers() {
   const result = await db.send(new ScanCommand({ TableName: USERS_TABLE }));
@@ -95,6 +100,98 @@ async function deleteUser(id) {
   return response(200, { message: "User deleted" });
 }
 
+// ── Tasks ─────────────────────────────────────────────────────────────────────
+
+async function getTasksByWeek(weekNumber) {
+  if (!weekNumber) {
+    return response(400, { error: "weekNumber query parameter is required" });
+  }
+
+  const result = await db.send(
+    new QueryCommand({
+      TableName: TASKS_TABLE,
+      IndexName: "weekNumber-phase-index",
+      KeyConditionExpression: "weekNumber = :w",
+      ExpressionAttributeValues: { ":w": Number(weekNumber) },
+    })
+  );
+
+  return response(200, result.Items ?? []);
+}
+
+async function getTask(id) {
+  const result = await db.send(
+    new GetCommand({ TableName: TASKS_TABLE, Key: { id } })
+  );
+  if (!result.Item) return response(404, { error: "Task not found" });
+  return response(200, result.Item);
+}
+
+async function createTask(body) {
+  const { weekNumber, phase, title, description, dueDate, assignees, createdBy } =
+    JSON.parse(body ?? "{}");
+
+  if (!weekNumber || !phase || !title || !createdBy) {
+    return response(400, { error: "weekNumber, phase, title, and createdBy are required" });
+  }
+
+  const item = {
+    id: randomUUID(),
+    weekNumber: Number(weekNumber),
+    phase,
+    title,
+    description: description ?? "",
+    dueDate: dueDate ?? null,
+    assignees: assignees ?? [],
+    createdBy,
+    status: "Not Started",
+    createdAt: new Date().toISOString(),
+  };
+
+  await db.send(new PutCommand({ TableName: TASKS_TABLE, Item: item }));
+  return response(201, item);
+}
+
+async function updateTask(id, body) {
+  const fields = JSON.parse(body ?? "{}");
+  const allowed = ["title", "description", "dueDate", "assignees", "phase", "status"];
+  const updates = Object.fromEntries(
+    Object.entries(fields).filter(([k]) => allowed.includes(k))
+  );
+
+  if (Object.keys(updates).length === 0) {
+    return response(400, { error: "No updatable fields provided" });
+  }
+
+  const expressions = Object.keys(updates).map((k, i) => `#f${i} = :v${i}`);
+  const expressionNames = Object.fromEntries(
+    Object.keys(updates).map((k, i) => [`#f${i}`, k])
+  );
+  const expressionValues = Object.fromEntries(
+    Object.values(updates).map((v, i) => [`:v${i}`, v])
+  );
+
+  const result = await db.send(
+    new UpdateCommand({
+      TableName: TASKS_TABLE,
+      Key: { id },
+      UpdateExpression: `SET ${expressions.join(", ")}`,
+      ExpressionAttributeNames: expressionNames,
+      ExpressionAttributeValues: expressionValues,
+      ReturnValues: "ALL_NEW",
+    })
+  );
+
+  return response(200, result.Attributes);
+}
+
+async function deleteTask(id) {
+  await db.send(new DeleteCommand({ TableName: TASKS_TABLE, Key: { id } }));
+  return response(200, { message: "Task deleted" });
+}
+
+// ── Router ────────────────────────────────────────────────────────────────────
+
 export const handler = async (event) => {
   const method = event.httpMethod;
   const path = event.path ?? "";
@@ -104,26 +201,31 @@ export const handler = async (event) => {
   }
 
   try {
-    // GET /users
+    // ── Users ──────────────────────────────────────────────────────────────
     if (method === "GET" && path === "/users") {
       return await getUsers();
     }
-
-    // POST /users
     if (method === "POST" && path === "/users") {
       return await createUser(event.body);
     }
-
-    // PUT /users/{id}
-    const putMatch = path.match(/^\/users\/([^/]+)$/);
-    if (method === "PUT" && putMatch) {
-      return await updateUser(putMatch[1], event.body);
+    const userIdMatch = path.match(/^\/users\/([^/]+)$/);
+    if (userIdMatch) {
+      if (method === "PUT")    return await updateUser(userIdMatch[1], event.body);
+      if (method === "DELETE") return await deleteUser(userIdMatch[1]);
     }
 
-    // DELETE /users/{id}
-    const deleteMatch = path.match(/^\/users\/([^/]+)$/);
-    if (method === "DELETE" && deleteMatch) {
-      return await deleteUser(deleteMatch[1], event.body);
+    // ── Tasks ──────────────────────────────────────────────────────────────
+    if (method === "GET" && path === "/tasks") {
+      return await getTasksByWeek(event.queryStringParameters?.weekNumber);
+    }
+    if (method === "POST" && path === "/tasks") {
+      return await createTask(event.body);
+    }
+    const taskIdMatch = path.match(/^\/tasks\/([^/]+)$/);
+    if (taskIdMatch) {
+      if (method === "GET")    return await getTask(taskIdMatch[1]);
+      if (method === "PUT")    return await updateTask(taskIdMatch[1], event.body);
+      if (method === "DELETE") return await deleteTask(taskIdMatch[1]);
     }
 
     return response(404, { error: "Not found" });

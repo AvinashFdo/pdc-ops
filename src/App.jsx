@@ -4,6 +4,7 @@ import { InteractionStatus } from '@azure/msal-browser'
 import axios from 'axios'
 import LoginPage from './components/LoginPage'
 import UsersPage from './pages/UsersPage'
+import ManualPage from './pages/ManualPage'
 import { API_URL } from './auth/authConfig'
 
 export default function App() {
@@ -120,7 +121,7 @@ export default function App() {
       <div style={{ paddingTop: 56 }}>
         {currentView === 'users' && appUser.role === 'Admin'
           ? <UsersPage />
-          : <ManualPlaceholder />
+          : <ManualPage currentUser={appUser} />
         }
       </div>
     </div>
@@ -237,18 +238,3 @@ function NavBtn({ label, active, onClick }) {
   )
 }
 
-// ── placeholder ───────────────────────────────────────────────────────────────
-function ManualPlaceholder() {
-  return (
-    <div style={{
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      minHeight: 'calc(100vh - 56px)',
-    }}>
-      <div style={{ textAlign: 'center', padding: '3rem 2rem' }}>
-        <div style={{ fontSize: '3rem', opacity: 0.2, marginBottom: '1rem', userSelect: 'none' }}>📋</div>
-        <div style={{ fontSize: '1.1rem', fontWeight: 600, color: '#475569' }}>PDC Manual</div>
-        <div style={{ fontSize: '0.875rem', color: '#94A3B8', marginTop: '0.4rem' }}>Coming soon</div>
-      </div>
-    </div>
-  )
-}

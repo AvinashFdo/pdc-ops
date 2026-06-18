@@ -1,0 +1,780 @@
+import { useState, useEffect } from "react";
+import axios from "axios";
+import { API_URL } from "../auth/authConfig";
+import TaskForm from "../components/TaskForm";
+
+// ── constants ──────────────────────────────────────────────────────────────────
+const PHASES = [
+  { key: "P", label: "Plan",    color: "#C2622D" },
+  { key: "D", label: "Deliver", color: "#2E6FA3" },
+  { key: "C", label: "Close",   color: "#3A7D5B" },
+];
+
+const DOT_COLORS = { P: "#F97316", D: "#3B82F6", C: "#22C55E" };
+
+const SEMESTERS = [
+  { label: "Semester 1", start: 1,  end: 17 },
+  { label: "Semester 2", start: 18, end: 34 },
+  { label: "Semester 3", start: 35, end: 51 },
+  { label: "Year Close", start: 52, end: 52 },
+];
+
+const STATUS_CONFIG = {
+  "Not Started": { bg: "#F1F5F9", color: "#64748B", border: "#E2E8F0" },
+  "In Progress": { bg: "#EFF6FF", color: "#2563EB", border: "#BFDBFE" },
+  "Completed":   { bg: "#F0FDF4", color: "#166534", border: "#BBF7D0" },
+};
+
+const ALL_STATUSES = ["Not Started", "In Progress", "Completed"];
+const AVATAR_PALETTE = ["#0C4A6E", "#2E6FA3", "#C2622D", "#3A7D5B", "#7C3AED", "#BE185D"];
+
+const PHASE_CARD = {
+  P: { cardBorder: "#FBBF8A", cardBg: "#FFF4EE", colBg: "#FFF4EE" },
+  D: { cardBorder: "#93C5FD", cardBg: "#EFF7FF", colBg: "#EFF7FF" },
+  C: { cardBorder: "#86EFAC", cardBg: "#F0FAF4", colBg: "#F0FAF4" },
+};
+
+// ── helpers ───────────────────────────────────────────────────────────────────
+function getInitials(name) {
+  const parts = (name || "?").trim().split(/\s+/);
+  return parts.length === 1
+    ? parts[0][0].toUpperCase()
+    : (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function avatarColor(name) {
+  let h = 0;
+  for (const c of (name || "")) h = (h * 31 + c.charCodeAt(0)) & 0xffff;
+  return AVATAR_PALETTE[h % AVATAR_PALETTE.length];
+}
+
+function semesterOf(week) {
+  return SEMESTERS.find(s => week >= s.start && week <= s.end) || SEMESTERS[0];
+}
+
+function weekLabel(week) {
+  const sem = semesterOf(week);
+  // Single-week semesters keep the absolute number for clarity
+  if (sem.start === sem.end) return `Wk ${week}`;
+  return `Wk ${week - sem.start + 1}`;
+}
+
+function formatDate(dateStr) {
+  if (!dateStr) return "";
+  // ISO timestamps parsed directly; date-only strings get a local-time anchor
+  const d = String(dateStr).includes("T")
+    ? new Date(dateStr)
+    : new Date(dateStr + "T00:00:00");
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+// ── styles ────────────────────────────────────────────────────────────────────
+const S = {
+  wrapper: {
+    display: "flex",
+    height: "calc(100vh - 56px)",
+    overflow: "hidden",
+    fontFamily: "'Segoe UI', system-ui, sans-serif",
+  },
+
+  // sidebar
+  sidebar: {
+    width: 190,
+    minWidth: 190,
+    background: "#1E293B",
+    overflowY: "auto",
+    flexShrink: 0,
+    display: "flex",
+    flexDirection: "column",
+  },
+  sidebarTop: {
+    padding: "0.875rem 0.875rem 0.6rem",
+    borderBottom: "1px solid rgba(255,255,255,0.06)",
+  },
+  sidebarTopLabel: {
+    fontSize: "0.65rem",
+    fontWeight: 700,
+    color: "#475569",
+    letterSpacing: "0.1em",
+    textTransform: "uppercase",
+  },
+  semHeader: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: "0.5rem 0.875rem",
+    cursor: "pointer",
+    userSelect: "none",
+    background: "rgba(255,255,255,0.03)",
+    borderBottom: "1px solid rgba(255,255,255,0.05)",
+    borderTop: "1px solid rgba(255,255,255,0.05)",
+    marginTop: "0.25rem",
+  },
+  semLabel: {
+    fontSize: "0.7rem",
+    fontWeight: 600,
+    color: "#64748B",
+    letterSpacing: "0.04em",
+    textTransform: "uppercase",
+  },
+  semChevron: {
+    fontSize: "0.6rem",
+    color: "#475569",
+  },
+  weekDots: {
+    display: "flex",
+    gap: "3px",
+    alignItems: "center",
+    flexShrink: 0,
+  },
+  dot: {
+    width: 5,
+    height: 5,
+    borderRadius: "50%",
+    flexShrink: 0,
+  },
+
+  // main
+  main: {
+    flex: 1,
+    overflowY: "auto",
+    display: "flex",
+    flexDirection: "column",
+    background: "#F1F5F9",
+    minWidth: 0,
+  },
+  mainHeader: {
+    position: "sticky",
+    top: 0,
+    zIndex: 10,
+    padding: "1rem 1.5rem",
+    borderBottom: "1px solid #E2E8F0",
+    background: "#fff",
+    flexShrink: 0,
+  },
+  weekTitle: {
+    fontSize: "1.3rem",
+    fontWeight: 800,
+    color: "#0C4A6E",
+    margin: "0 0 0.25rem",
+  },
+  semesterChip: {
+    display: "inline-block",
+    fontSize: "0.72rem",
+    fontWeight: 600,
+    color: "#64748B",
+    background: "#F1F5F9",
+    border: "1px solid #E2E8F0",
+    borderRadius: "9999px",
+    padding: "0.15rem 0.6rem",
+  },
+
+  // columns
+  columnsWrap: {
+    flex: 1,
+    padding: "1.25rem 1.5rem",
+    display: "grid",
+    gridTemplateColumns: "1fr 1fr 1fr",
+    gap: "1rem",
+    alignContent: "start",
+  },
+  column: {
+    background: "#fff",
+    borderRadius: "0.75rem",
+    overflow: "hidden",
+    boxShadow: "0 1px 4px rgba(0,0,0,0.06)",
+    display: "flex",
+    flexDirection: "column",
+  },
+  colHeader: {
+    padding: "0.75rem 1rem",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  colTitle: {
+    fontSize: "0.875rem",
+    fontWeight: 700,
+  },
+  colBody: {
+    flex: 1,
+    padding: "0.5rem",
+    display: "flex",
+    flexDirection: "column",
+    gap: "0.5rem",
+    minHeight: "80px",
+  },
+  emptyCol: {
+    flex: 1,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    color: "#CBD5E1",
+    fontSize: "0.8rem",
+    padding: "1.5rem 1rem",
+    textAlign: "center",
+    minHeight: "80px",
+  },
+
+  // task card
+  taskCard: {
+    borderRadius: "0.5rem",
+    padding: "0.75rem",
+    cursor: "pointer",
+    boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
+  },
+  taskCardActive: {
+    background: "#F0F9FF",
+    border: "1px solid #BAE6FD",
+  },
+  titleRow: {
+    display: "flex",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: "8px",
+  },
+  taskTitle: {
+    fontSize: "14px",
+    fontWeight: 600,
+    color: "#1E293B",
+    lineHeight: 1.4,
+    flex: 1,
+  },
+  taskDesc: {
+    fontSize: "12px",
+    color: "#64748B",
+    marginTop: "4px",
+    lineHeight: 1.4,
+    display: "-webkit-box",
+    WebkitLineClamp: 2,
+    WebkitBoxOrient: "vertical",
+    overflow: "hidden",
+  },
+  taskDue: {
+    fontSize: "0.7rem",
+    color: "#94A3B8",
+    display: "block",
+    marginTop: "6px",
+  },
+  statusRow: {
+    display: "flex",
+    gap: "0.3rem",
+    marginTop: "0.6rem",
+    flexWrap: "wrap",
+  },
+  statusBtn: {
+    padding: "0.25rem 0.6rem",
+    borderRadius: "9999px",
+    fontSize: "0.7rem",
+    fontWeight: 600,
+    cursor: "pointer",
+    border: "1px solid",
+    fontFamily: "inherit",
+  },
+  cardFooter: {
+    marginTop: "8px",
+    fontSize: "12px",
+    color: "#475569",
+    fontWeight: 500,
+  },
+
+  // add task
+  addTaskBtn: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "0.3rem",
+    margin: "0.5rem",
+    padding: "0.5rem",
+    borderRadius: "0.4rem",
+    background: "none",
+    border: "1px dashed #CBD5E1",
+    color: "#94A3B8",
+    fontSize: "0.8rem",
+    cursor: "pointer",
+    fontFamily: "inherit",
+    flexShrink: 0,
+  },
+
+  // bottom nav
+  bottomNav: {
+    position: "sticky",
+    bottom: 0,
+    zIndex: 10,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: "0.875rem 1.5rem",
+    background: "#fff",
+    borderTop: "1px solid #E2E8F0",
+    flexShrink: 0,
+  },
+  navBtn: {
+    padding: "0.45rem 1rem",
+    background: "#F1F5F9",
+    border: "1px solid #E2E8F0",
+    borderRadius: "0.5rem",
+    fontSize: "0.8rem",
+    fontWeight: 500,
+    color: "#475569",
+    cursor: "pointer",
+    fontFamily: "inherit",
+  },
+  navBtnDisabled: {
+    opacity: 0.4,
+    cursor: "not-allowed",
+  },
+
+  // loading & error
+  loadingArea: {
+    flex: 1,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "column",
+    gap: "0.75rem",
+    color: "#94A3B8",
+    fontSize: "0.875rem",
+    padding: "3rem",
+  },
+  errorBanner: {
+    margin: "1rem 1.5rem 0",
+    padding: "0.75rem 1rem",
+    background: "#FEF2F2",
+    border: "1px solid #FECACA",
+    borderRadius: "0.5rem",
+    color: "#DC2626",
+    fontSize: "0.875rem",
+    display: "flex",
+    alignItems: "center",
+    gap: "0.75rem",
+  },
+};
+
+// ── Spinner ───────────────────────────────────────────────────────────────────
+function Spinner({ size = "1.1rem" }) {
+  return (
+    <span style={{
+      display: "inline-block",
+      width: size,
+      height: size,
+      border: "2px solid #CBD5E1",
+      borderTopColor: "#0C4A6E",
+      borderRadius: "50%",
+      animation: "pdc-spin 0.7s linear infinite",
+      flexShrink: 0,
+    }} />
+  );
+}
+
+// ── StatusBadge ───────────────────────────────────────────────────────────────
+function StatusBadge({ status }) {
+  const cfg = STATUS_CONFIG[status] || STATUS_CONFIG["Not Started"];
+  return (
+    <span style={{
+      display: "inline-flex",
+      alignItems: "center",
+      padding: "0.12rem 0.5rem",
+      borderRadius: "9999px",
+      fontSize: "0.68rem",
+      fontWeight: 600,
+      background: cfg.bg,
+      color: cfg.color,
+      border: `1px solid ${cfg.border}`,
+      whiteSpace: "nowrap",
+    }}>
+      {status}
+    </span>
+  );
+}
+
+// ── AssigneePills ─────────────────────────────────────────────────────────────
+function AssigneePills({ assignees }) {
+  if (!assignees || assignees.length === 0) return null;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "6px" }}>
+      {assignees.map((a, i) => (
+        <div
+          key={a.id || i}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "6px",
+            background: "#F1F5F9",
+            borderRadius: "20px",
+            padding: "2px 8px 2px 2px",
+            fontSize: "12px",
+          }}
+        >
+          <div style={{
+            width: "1.1rem",
+            height: "1.1rem",
+            borderRadius: "50%",
+            background: avatarColor(a.name),
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: "#fff",
+            fontWeight: 700,
+            fontSize: "0.5rem",
+            flexShrink: 0,
+            userSelect: "none",
+          }}>
+            {getInitials(a.name)}
+          </div>
+          <span style={{ color: "#475569", fontWeight: 500 }}>{a.name}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── TaskCard ──────────────────────────────────────────────────────────────────
+function TaskCard({ task, phase, isActive, isUpdating, onTaskClick, onStatusUpdate }) {
+  const pc = PHASE_CARD[phase] || PHASE_CARD.P;
+  const cardStyle = {
+    ...S.taskCard,
+    background: pc.cardBg,
+    border: `1px solid ${pc.cardBorder}`,
+    ...(isActive ? S.taskCardActive : {}),
+  };
+  return (
+    <div style={cardStyle} onClick={() => onTaskClick(task.id)}>
+      {/* title (left) + status badge (right), top-aligned */}
+      <div style={S.titleRow}>
+        <span style={S.taskTitle}>{task.title}</span>
+        <StatusBadge status={task.status} />
+      </div>
+
+      {/* description — max 2 lines */}
+      {task.description && (
+        <div style={S.taskDesc}>{task.description}</div>
+      )}
+
+      {/* due date */}
+      {task.dueDate && (
+        <span style={S.taskDue}>Due: {formatDate(task.dueDate)}</span>
+      )}
+
+      {/* assignee pills — all shown */}
+      <AssigneePills assignees={task.assignees} />
+
+      {/* status picker — shown when card is active */}
+      {isActive && (
+        <div style={S.statusRow} onClick={e => e.stopPropagation()}>
+          {ALL_STATUSES.map(s => {
+            const cfg = STATUS_CONFIG[s];
+            const isCurrent = task.status === s;
+            return (
+              <button
+                key={s}
+                disabled={isUpdating}
+                onClick={() => onStatusUpdate(task, phase, s)}
+                style={{
+                  ...S.statusBtn,
+                  background: isCurrent ? cfg.bg : "#F8FAFC",
+                  color: isCurrent ? cfg.color : "#64748B",
+                  borderColor: isCurrent ? cfg.border : "#E2E8F0",
+                  fontWeight: isCurrent ? 700 : 500,
+                  opacity: isUpdating ? 0.6 : 1,
+                  cursor: isUpdating ? "not-allowed" : "pointer",
+                }}
+              >
+                {isUpdating && isCurrent ? "…" : s}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div style={S.cardFooter}>
+        By {task.createdBy?.name || "Unknown"} · {formatDate(task.createdAt)}
+      </div>
+    </div>
+  );
+}
+
+// ── PhaseColumn ───────────────────────────────────────────────────────────────
+function PhaseColumn({ phase, label, color, tasks, isAdmin, activeTaskId, updatingId, onTaskClick, onStatusUpdate, onAddTask }) {
+  const pc = PHASE_CARD[phase] || PHASE_CARD.P;
+  return (
+    <div style={{ ...S.column, background: pc.colBg }}>
+      {/* solid phase-color header with white text */}
+      <div style={{ ...S.colHeader, background: color }}>
+        <span style={{ ...S.colTitle, color: "#fff" }}>{label}</span>
+        <span style={{
+          fontSize: "0.72rem",
+          fontWeight: 700,
+          padding: "0.1rem 0.5rem",
+          borderRadius: "9999px",
+          background: "rgba(255,255,255,0.25)",
+          color: "#fff",
+        }}>
+          {tasks.length}
+        </span>
+      </div>
+
+      <div style={S.colBody}>
+        {tasks.length === 0 ? (
+          <div style={S.emptyCol}>No tasks</div>
+        ) : (
+          tasks.map(task => (
+            <TaskCard
+              key={task.id}
+              task={task}
+              phase={phase}
+              isActive={activeTaskId === task.id}
+              isUpdating={updatingId === task.id}
+              onTaskClick={onTaskClick}
+              onStatusUpdate={onStatusUpdate}
+            />
+          ))
+        )}
+      </div>
+
+      {isAdmin && (
+        <button
+          style={{ ...S.addTaskBtn, border: `1px dashed ${color}`, color }}
+          onClick={onAddTask}
+        >
+          + Add Task
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ── ManualPage ────────────────────────────────────────────────────────────────
+export default function ManualPage({ currentUser }) {
+  const [selectedWeek, setSelectedWeek] = useState(1);
+  const [tasks, setTasks]               = useState({ P: [], D: [], C: [] });
+  const [loading, setLoading]           = useState(true);
+  const [error, setError]               = useState(null);
+  const [weekPhases, setWeekPhases]     = useState({});
+  const [collapsed, setCollapsed]       = useState({});
+  const [activeTaskId, setActiveTaskId] = useState(null);
+  const [updatingId, setUpdatingId]     = useState(null);
+  const [taskForm, setTaskForm]         = useState({ open: false, phase: null });
+
+  const isAdmin = currentUser?.role === "Admin";
+
+  // inject spin keyframe once
+  useEffect(() => {
+    if (document.getElementById("pdc-spin-style")) return;
+    const el = document.createElement("style");
+    el.id = "pdc-spin-style";
+    el.textContent = "@keyframes pdc-spin { to { transform: rotate(360deg); } }";
+    document.head.appendChild(el);
+  }, []);
+
+  useEffect(() => {
+    fetchTasks(selectedWeek);
+  }, [selectedWeek]);
+
+  async function fetchTasks(week) {
+    setLoading(true);
+    setError(null);
+    setActiveTaskId(null);
+    try {
+      const { data } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: week } });
+      const grouped = { P: [], D: [], C: [] };
+      for (const t of (Array.isArray(data) ? data : [])) {
+        if (grouped[t.phase] !== undefined) grouped[t.phase].push(t);
+      }
+      setTasks(grouped);
+      setWeekPhases(prev => ({
+        ...prev,
+        [week]: {
+          P: grouped.P.length > 0,
+          D: grouped.D.length > 0,
+          C: grouped.C.length > 0,
+        },
+      }));
+    } catch {
+      setError("Failed to load tasks.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleStatusUpdate(task, phase, newStatus) {
+    if (task.status === newStatus) { setActiveTaskId(null); return; }
+    setUpdatingId(task.id);
+    try {
+      await axios.put(`${API_URL}/tasks/${task.id}`, { status: newStatus });
+      setTasks(prev => ({
+        ...prev,
+        [phase]: prev[phase].map(t => t.id === task.id ? { ...t, status: newStatus } : t),
+      }));
+      setActiveTaskId(null);
+    } catch {
+      // leave card open so user can retry
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
+  function handleTaskCreated(newTask) {
+    setTasks(prev => ({
+      ...prev,
+      [newTask.phase]: [...prev[newTask.phase], newTask],
+    }));
+    setWeekPhases(prev => ({
+      ...prev,
+      [selectedWeek]: { ...prev[selectedWeek], [newTask.phase]: true },
+    }));
+  }
+
+  function handleTaskClick(id) {
+    setActiveTaskId(prev => prev === id ? null : id);
+  }
+
+  const currentSem = semesterOf(selectedWeek);
+
+  return (
+    <div style={S.wrapper}>
+
+      {/* ── sidebar ──────────────────────────────────────────────────────── */}
+      <div style={S.sidebar}>
+        <div style={S.sidebarTop}>
+          <span style={S.sidebarTopLabel}>PDC Schedule</span>
+        </div>
+
+        {SEMESTERS.map(sem => {
+          const isCollapsed = !!collapsed[sem.label];
+          return (
+            <div key={sem.label}>
+              <div
+                style={S.semHeader}
+                onClick={() => setCollapsed(prev => ({ ...prev, [sem.label]: !prev[sem.label] }))}
+              >
+                <span style={S.semLabel}>{sem.label}</span>
+                <span style={S.semChevron}>{isCollapsed ? "▶" : "▼"}</span>
+              </div>
+
+              {!isCollapsed && Array.from(
+                { length: sem.end - sem.start + 1 },
+                (_, i) => {
+                  const week = sem.start + i;
+                  const isSelected = week === selectedWeek;
+                  const phases = weekPhases[week] || {};
+                  return (
+                    <div
+                      key={week}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        padding: "0.35rem 0.875rem 0.35rem 1rem",
+                        cursor: "pointer",
+                        fontSize: "0.8rem",
+                        fontWeight: isSelected ? 600 : 400,
+                        color: isSelected ? "#fff" : "#94A3B8",
+                        background: isSelected ? "#1D4ED8" : "transparent",
+                        userSelect: "none",
+                      }}
+                      onClick={() => setSelectedWeek(week)}
+                    >
+                      <span>{weekLabel(week)}</span>
+                      <div style={S.weekDots}>
+                        {phases.P && <span style={{ ...S.dot, background: DOT_COLORS.P }} />}
+                        {phases.D && <span style={{ ...S.dot, background: DOT_COLORS.D }} />}
+                        {phases.C && <span style={{ ...S.dot, background: DOT_COLORS.C }} />}
+                      </div>
+                    </div>
+                  );
+                }
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* ── main content ─────────────────────────────────────────────────── */}
+      <div style={S.main}>
+
+        {/* sticky header */}
+        <div style={S.mainHeader}>
+          <h1 style={S.weekTitle}>Week {selectedWeek}</h1>
+          <span style={S.semesterChip}>{currentSem?.label}</span>
+        </div>
+
+        {/* error banner */}
+        {error && (
+          <div style={S.errorBanner}>
+            <span>{error}</span>
+            <button
+              onClick={() => fetchTasks(selectedWeek)}
+              style={{
+                background: "none", border: "none", color: "#DC2626",
+                cursor: "pointer", fontWeight: 600, padding: 0,
+                textDecoration: "underline", fontFamily: "inherit", fontSize: "0.875rem",
+              }}
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        {/* columns or loading */}
+        {loading ? (
+          <div style={S.loadingArea}>
+            <Spinner size="1.5rem" />
+            <span>Loading tasks…</span>
+          </div>
+        ) : (
+          <div style={S.columnsWrap}>
+            {PHASES.map(({ key, label, color }) => (
+              <PhaseColumn
+                key={key}
+                phase={key}
+                label={label}
+                color={color}
+                tasks={tasks[key]}
+                isAdmin={isAdmin}
+                activeTaskId={activeTaskId}
+                updatingId={updatingId}
+                onTaskClick={handleTaskClick}
+                onStatusUpdate={handleStatusUpdate}
+                onAddTask={() => setTaskForm({ open: true, phase: key })}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* sticky bottom nav */}
+        <div style={S.bottomNav}>
+          <button
+            style={{ ...S.navBtn, ...(selectedWeek <= 1 ? S.navBtnDisabled : {}) }}
+            onClick={() => setSelectedWeek(w => Math.max(1, w - 1))}
+            disabled={selectedWeek <= 1}
+          >
+            ← Previous Week
+          </button>
+          <span style={{ fontSize: "0.78rem", color: "#94A3B8", fontWeight: 500 }}>
+            Week {selectedWeek} of 52
+          </span>
+          <button
+            style={{ ...S.navBtn, ...(selectedWeek >= 52 ? S.navBtnDisabled : {}) }}
+            onClick={() => setSelectedWeek(w => Math.min(52, w + 1))}
+            disabled={selectedWeek >= 52}
+          >
+            Next Week →
+          </button>
+        </div>
+      </div>
+
+      {/* task form modal */}
+      {taskForm.open && (
+        <TaskForm
+          weekNumber={selectedWeek}
+          phase={taskForm.phase}
+          currentUser={currentUser}
+          onClose={() => setTaskForm({ open: false, phase: null })}
+          onTaskCreated={handleTaskCreated}
+        />
+      )}
+    </div>
+  );
+}
