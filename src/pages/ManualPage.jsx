@@ -1,7 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { API_URL } from "../auth/authConfig";
 import TaskForm from "../components/TaskForm";
+import TaskEditForm from "../components/TaskEditForm";
 
 // ── constants ──────────────────────────────────────────────────────────────────
 const PHASES = [
@@ -29,9 +30,9 @@ const ALL_STATUSES = ["Not Started", "In Progress", "Completed"];
 const AVATAR_PALETTE = ["#0C4A6E", "#2E6FA3", "#C2622D", "#3A7D5B", "#7C3AED", "#BE185D"];
 
 const PHASE_CARD = {
-  P: { cardBorder: "#FBBF8A", cardBg: "#FFF4EE", colBg: "#FFF4EE" },
-  D: { cardBorder: "#93C5FD", cardBg: "#EFF7FF", colBg: "#EFF7FF" },
-  C: { cardBorder: "#86EFAC", cardBg: "#F0FAF4", colBg: "#F0FAF4" },
+  P: { cardBorder: "#FBBF8A", cardBg: "#FFF4EE", colBg: "#FFF4EE", subtitle: "Planning for upcoming semester" },
+  D: { cardBorder: "#93C5FD", cardBg: "#EFF7FF", colBg: "#EFF7FF", subtitle: "Delivering semester activities" },
+  C: { cardBorder: "#86EFAC", cardBg: "#F0FAF4", colBg: "#F0FAF4", subtitle: "Closing semester activities" },
 };
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -183,7 +184,7 @@ const S = {
     background: "#fff",
     borderRadius: "0.75rem",
     overflow: "hidden",
-    boxShadow: "0 1px 4px rgba(0,0,0,0.06)",
+    boxShadow: "0 1px 3px rgba(0,0,0,0.06)",
     display: "flex",
     flexDirection: "column",
   },
@@ -277,6 +278,17 @@ const S = {
     fontSize: "12px",
     color: "#475569",
     fontWeight: 500,
+  },
+  adminBtn: {
+    background: "none",
+    border: "none",
+    cursor: "pointer",
+    padding: "2px 5px",
+    borderRadius: "4px",
+    fontSize: "12px",
+    lineHeight: 1,
+    opacity: 0.75,
+    fontFamily: "inherit",
   },
 
   // add task
@@ -431,20 +443,33 @@ function AssigneePills({ assignees }) {
 }
 
 // ── TaskCard ──────────────────────────────────────────────────────────────────
-function TaskCard({ task, phase, isActive, isUpdating, onTaskClick, onStatusUpdate }) {
+function TaskCard({ task, phase, isAdmin, currentUser, isUpdating, onStatusUpdate, onEdit, onDelete }) {
   const pc = PHASE_CARD[phase] || PHASE_CARD.P;
-  const cardStyle = {
-    ...S.taskCard,
-    background: pc.cardBg,
-    border: `1px solid ${pc.cardBorder}`,
-    ...(isActive ? S.taskCardActive : {}),
-  };
+  const phaseColor = PHASES.find(p => p.key === phase)?.color || "#0C4A6E";
+  const canUpdateStatus = currentUser?.role === "User" && task.assignees?.some(a => a.id === currentUser?.id);
+
   return (
-    <div style={cardStyle} onClick={() => onTaskClick(task.id)}>
-      {/* title (left) + status badge (right), top-aligned */}
+    <div style={{ ...S.taskCard, background: pc.cardBg, border: `1px solid ${pc.cardBorder}` }}>
+      {/* title (left) + right col: badge + admin buttons */}
       <div style={S.titleRow}>
         <span style={S.taskTitle}>{task.title}</span>
-        <StatusBadge status={task.status} />
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "4px", flexShrink: 0 }}>
+          <StatusBadge status={task.status} />
+          {isAdmin && (
+            <div style={{ display: "flex", gap: "3px" }}>
+              <button
+                style={S.adminBtn}
+                title="Edit task"
+                onClick={e => { e.stopPropagation(); onEdit(task); }}
+              >✏️</button>
+              <button
+                style={{ ...S.adminBtn, color: "#DC2626" }}
+                title="Delete task"
+                onClick={e => { e.stopPropagation(); onDelete(task); }}
+              >🗑️</button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* description — max 2 lines */}
@@ -457,35 +482,35 @@ function TaskCard({ task, phase, isActive, isUpdating, onTaskClick, onStatusUpda
         <span style={S.taskDue}>Due: {formatDate(task.dueDate)}</span>
       )}
 
-      {/* assignee pills — all shown */}
+      {/* assignee pills */}
       <AssigneePills assignees={task.assignees} />
 
-      {/* status picker — shown when card is active */}
-      {isActive && (
-        <div style={S.statusRow} onClick={e => e.stopPropagation()}>
-          {ALL_STATUSES.map(s => {
-            const cfg = STATUS_CONFIG[s];
-            const isCurrent = task.status === s;
-            return (
-              <button
-                key={s}
-                disabled={isUpdating}
-                onClick={() => onStatusUpdate(task, phase, s)}
-                style={{
-                  ...S.statusBtn,
-                  background: isCurrent ? cfg.bg : "#F8FAFC",
-                  color: isCurrent ? cfg.color : "#64748B",
-                  borderColor: isCurrent ? cfg.border : "#E2E8F0",
-                  fontWeight: isCurrent ? 700 : 500,
-                  opacity: isUpdating ? 0.6 : 1,
-                  cursor: isUpdating ? "not-allowed" : "pointer",
-                }}
-              >
-                {isUpdating && isCurrent ? "…" : s}
-              </button>
-            );
-          })}
-        </div>
+      {/* status dropdown — admin or assigned user */}
+      {canUpdateStatus && (
+        <select
+          value={task.status}
+          disabled={isUpdating}
+          onChange={e => onStatusUpdate(task, phase, e.target.value)}
+          onClick={e => e.stopPropagation()}
+          style={{
+            marginTop: "8px",
+            width: "100%",
+            padding: "0.3rem 0.5rem",
+            border: `1px solid ${phaseColor}55`,
+            borderRadius: "0.4rem",
+            fontSize: "0.78rem",
+            color: "#1E293B",
+            background: "#fff",
+            cursor: isUpdating ? "not-allowed" : "pointer",
+            fontFamily: "inherit",
+            outline: "none",
+            opacity: isUpdating ? 0.6 : 1,
+          }}
+        >
+          {ALL_STATUSES.map(s => (
+            <option key={s} value={s}>{s}</option>
+          ))}
+        </select>
       )}
 
       <div style={S.cardFooter}>
@@ -496,23 +521,26 @@ function TaskCard({ task, phase, isActive, isUpdating, onTaskClick, onStatusUpda
 }
 
 // ── PhaseColumn ───────────────────────────────────────────────────────────────
-function PhaseColumn({ phase, label, color, tasks, isAdmin, activeTaskId, updatingId, onTaskClick, onStatusUpdate, onAddTask }) {
+function PhaseColumn({ phase, label, color, tasks, isAdmin, currentUser, updatingId, onStatusUpdate, onAddTask, onEditTask, onDeleteTask }) {
   const pc = PHASE_CARD[phase] || PHASE_CARD.P;
   return (
-    <div style={{ ...S.column, background: pc.colBg }}>
-      {/* solid phase-color header with white text */}
-      <div style={{ ...S.colHeader, background: color }}>
-        <span style={{ ...S.colTitle, color: "#fff" }}>{label}</span>
-        <span style={{
-          fontSize: "0.72rem",
-          fontWeight: 700,
-          padding: "0.1rem 0.5rem",
-          borderRadius: "9999px",
-          background: "rgba(255,255,255,0.25)",
-          color: "#fff",
-        }}>
-          {tasks.length}
-        </span>
+    <div style={{ ...S.column, background: "#FFFFFF", border: `1px solid ${pc.cardBorder}` }}>
+      {/* solid phase-color header */}
+      <div style={{ ...S.colHeader, background: color, flexDirection: "column", alignItems: "flex-start", gap: "2px" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
+          <span style={{ ...S.colTitle, color: "#fff" }}>{phase} — {label}</span>
+          <span style={{
+            fontSize: "0.72rem",
+            fontWeight: 700,
+            padding: "0.1rem 0.5rem",
+            borderRadius: "9999px",
+            background: "rgba(255,255,255,0.25)",
+            color: "#fff",
+          }}>
+            {tasks.length} {tasks.length === 1 ? "task" : "tasks"}
+          </span>
+        </div>
+        <span style={{ fontSize: "11px", color: "rgba(255,255,255,0.75)" }}>{pc.subtitle}</span>
       </div>
 
       <div style={S.colBody}>
@@ -524,10 +552,12 @@ function PhaseColumn({ phase, label, color, tasks, isAdmin, activeTaskId, updati
               key={task.id}
               task={task}
               phase={phase}
-              isActive={activeTaskId === task.id}
+              isAdmin={isAdmin}
+              currentUser={currentUser}
               isUpdating={updatingId === task.id}
-              onTaskClick={onTaskClick}
               onStatusUpdate={onStatusUpdate}
+              onEdit={onEditTask}
+              onDelete={onDeleteTask}
             />
           ))
         )}
@@ -541,22 +571,27 @@ function PhaseColumn({ phase, label, color, tasks, isAdmin, activeTaskId, updati
           + Add Task
         </button>
       )}
+
     </div>
   );
 }
 
 // ── ManualPage ────────────────────────────────────────────────────────────────
 export default function ManualPage({ currentUser }) {
-  const [selectedWeek, setSelectedWeek] = useState(1);
+  const [selectedWeek, setSelectedWeek] = useState(() => {
+    const saved = Number(localStorage.getItem("pdc-current-week"));
+    return saved >= 1 && saved <= 52 ? saved : 1;
+  });
   const [tasks, setTasks]               = useState({ P: [], D: [], C: [] });
   const [loading, setLoading]           = useState(true);
   const [error, setError]               = useState(null);
-  const [weekPhases, setWeekPhases]     = useState({});
+  const [weekDotData, setWeekDotData]   = useState({});
   const [collapsed, setCollapsed]       = useState({});
-  const [activeTaskId, setActiveTaskId] = useState(null);
   const [updatingId, setUpdatingId]     = useState(null);
   const [taskForm, setTaskForm]         = useState({ open: false, phase: null });
+  const [editModal, setEditModal]       = useState({ open: false, task: null });
 
+  const isMountRef = useRef(true);
   const isAdmin = currentUser?.role === "Admin";
 
   // inject spin keyframe once
@@ -568,14 +603,51 @@ export default function ManualPage({ currentUser }) {
     document.head.appendChild(el);
   }, []);
 
+  // persist selected week across page refreshes
   useEffect(() => {
-    fetchTasks(selectedWeek);
+    localStorage.setItem("pdc-current-week", selectedWeek);
   }, [selectedWeek]);
+
+  // fetch tasks when week changes (mount is handled by the init effect below)
+  useEffect(() => {
+    if (isMountRef.current) { isMountRef.current = false; return; }
+    fetchTasks(selectedWeek);
+  }, [selectedWeek]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // on mount: load initial week then background-fill dot data for all other weeks
+  useEffect(() => {
+    const initWeek = selectedWeek; // closure captures initial value
+    async function init() {
+      await fetchTasks(initWeek);
+      const others = Array.from({ length: 52 }, (_, i) => i + 1).filter(w => w !== initWeek);
+      const BATCH = 5;
+      for (let i = 0; i < others.length; i += BATCH) {
+        await Promise.all(
+          others.slice(i, i + BATCH).map(async w => {
+            try {
+              const { data } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: w } });
+              const arr = Array.isArray(data) ? data : [];
+              setWeekDotData(prev => ({
+                ...prev,
+                [w]: {
+                  P: arr.some(t => t.phase === "P"),
+                  D: arr.some(t => t.phase === "D"),
+                  C: arr.some(t => t.phase === "C"),
+                },
+              }));
+            } catch {
+              // skip weeks that fail silently
+            }
+          })
+        );
+      }
+    }
+    init();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function fetchTasks(week) {
     setLoading(true);
     setError(null);
-    setActiveTaskId(null);
     try {
       const { data } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: week } });
       const grouped = { P: [], D: [], C: [] };
@@ -583,7 +655,7 @@ export default function ManualPage({ currentUser }) {
         if (grouped[t.phase] !== undefined) grouped[t.phase].push(t);
       }
       setTasks(grouped);
-      setWeekPhases(prev => ({
+      setWeekDotData(prev => ({
         ...prev,
         [week]: {
           P: grouped.P.length > 0,
@@ -599,7 +671,7 @@ export default function ManualPage({ currentUser }) {
   }
 
   async function handleStatusUpdate(task, phase, newStatus) {
-    if (task.status === newStatus) { setActiveTaskId(null); return; }
+    if (task.status === newStatus) return;
     setUpdatingId(task.id);
     try {
       await axios.put(`${API_URL}/tasks/${task.id}`, { status: newStatus });
@@ -607,11 +679,27 @@ export default function ManualPage({ currentUser }) {
         ...prev,
         [phase]: prev[phase].map(t => t.id === task.id ? { ...t, status: newStatus } : t),
       }));
-      setActiveTaskId(null);
     } catch {
-      // leave card open so user can retry
+      // silent — dropdown reverts on next render
     } finally {
       setUpdatingId(null);
+    }
+  }
+
+  async function handleTaskDelete(task, phase) {
+    if (!window.confirm("Delete this task?")) return;
+    try {
+      await axios.delete(`${API_URL}/tasks/${task.id}`);
+      setTasks(prev => {
+        const updated = prev[phase].filter(t => t.id !== task.id);
+        setWeekDotData(wp => ({
+          ...wp,
+          [selectedWeek]: { ...wp[selectedWeek], [phase]: updated.length > 0 },
+        }));
+        return { ...prev, [phase]: updated };
+      });
+    } catch {
+      alert("Failed to delete task. Please try again.");
     }
   }
 
@@ -620,14 +708,19 @@ export default function ManualPage({ currentUser }) {
       ...prev,
       [newTask.phase]: [...prev[newTask.phase], newTask],
     }));
-    setWeekPhases(prev => ({
+    setWeekDotData(prev => ({
       ...prev,
       [selectedWeek]: { ...prev[selectedWeek], [newTask.phase]: true },
     }));
   }
 
-  function handleTaskClick(id) {
-    setActiveTaskId(prev => prev === id ? null : id);
+  function handleTaskUpdated(updatedTask) {
+    setTasks(prev => ({
+      ...prev,
+      [updatedTask.phase]: prev[updatedTask.phase].map(t =>
+        t.id === updatedTask.id ? updatedTask : t
+      ),
+    }));
   }
 
   const currentSem = semesterOf(selectedWeek);
@@ -658,7 +751,7 @@ export default function ManualPage({ currentUser }) {
                 (_, i) => {
                   const week = sem.start + i;
                   const isSelected = week === selectedWeek;
-                  const phases = weekPhases[week] || {};
+                  const phases = weekDotData[week] || {};
                   return (
                     <div
                       key={week}
@@ -733,11 +826,12 @@ export default function ManualPage({ currentUser }) {
                 color={color}
                 tasks={tasks[key]}
                 isAdmin={isAdmin}
-                activeTaskId={activeTaskId}
+                currentUser={currentUser}
                 updatingId={updatingId}
-                onTaskClick={handleTaskClick}
                 onStatusUpdate={handleStatusUpdate}
                 onAddTask={() => setTaskForm({ open: true, phase: key })}
+                onEditTask={task => setEditModal({ open: true, task })}
+                onDeleteTask={task => handleTaskDelete(task, key)}
               />
             ))}
           </div>
@@ -765,7 +859,7 @@ export default function ManualPage({ currentUser }) {
         </div>
       </div>
 
-      {/* task form modal */}
+      {/* task create modal */}
       {taskForm.open && (
         <TaskForm
           weekNumber={selectedWeek}
@@ -773,6 +867,15 @@ export default function ManualPage({ currentUser }) {
           currentUser={currentUser}
           onClose={() => setTaskForm({ open: false, phase: null })}
           onTaskCreated={handleTaskCreated}
+        />
+      )}
+
+      {/* task edit modal */}
+      {editModal.open && (
+        <TaskEditForm
+          task={editModal.task}
+          onClose={() => setEditModal({ open: false, task: null })}
+          onTaskUpdated={handleTaskUpdated}
         />
       )}
     </div>

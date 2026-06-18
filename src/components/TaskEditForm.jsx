@@ -1,0 +1,439 @@
+import { useState, useEffect } from "react";
+import axios from "axios";
+import { API_URL } from "../auth/authConfig";
+
+const PHASE_COLORS = { P: "#C2622D", D: "#2E6FA3", C: "#3A7D5B" };
+const PHASE_LABELS = { P: "Plan", D: "Deliver", C: "Close" };
+
+// ── styles (mirrors TaskForm) ─────────────────────────────────────────────────
+const S = {
+  backdrop: {
+    position: "fixed",
+    inset: 0,
+    background: "rgba(15, 23, 42, 0.5)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 1000,
+    padding: "1rem",
+  },
+  modal: {
+    background: "#fff",
+    borderRadius: "0.875rem",
+    boxShadow: "0 20px 60px rgba(0,0,0,0.18)",
+    width: "100%",
+    maxWidth: "540px",
+    maxHeight: "90vh",
+    display: "flex",
+    flexDirection: "column",
+    fontFamily: "'Segoe UI', system-ui, sans-serif",
+    overflow: "hidden",
+  },
+  header: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: "1.25rem 1.5rem",
+    borderBottom: "1px solid #E2E8F0",
+    flexShrink: 0,
+  },
+  headerLeft: { display: "flex", alignItems: "center", gap: "0.75rem" },
+  headerTitle: { fontSize: "1rem", fontWeight: 700, color: "#0C4A6E", margin: 0 },
+  closeBtn: {
+    background: "none",
+    border: "none",
+    cursor: "pointer",
+    color: "#94A3B8",
+    fontSize: "1.25rem",
+    lineHeight: 1,
+    padding: "0.25rem",
+    borderRadius: "0.375rem",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  body: {
+    padding: "1.5rem",
+    overflowY: "auto",
+    flex: 1,
+    display: "flex",
+    flexDirection: "column",
+    gap: "1.1rem",
+  },
+  formGroup: { display: "flex", flexDirection: "column", gap: "0.35rem" },
+  label: { fontSize: "0.78rem", fontWeight: 600, color: "#475569" },
+  required: { color: "#DC2626", marginLeft: "0.1rem" },
+  input: {
+    padding: "0.55rem 0.75rem",
+    border: "1px solid #CBD5E1",
+    borderRadius: "0.5rem",
+    fontSize: "0.875rem",
+    color: "#1E293B",
+    background: "#fff",
+    width: "100%",
+    boxSizing: "border-box",
+    outline: "none",
+    fontFamily: "inherit",
+  },
+  inputError: { border: "1px solid #FCA5A5", background: "#FFF5F5" },
+  textarea: {
+    padding: "0.55rem 0.75rem",
+    border: "1px solid #CBD5E1",
+    borderRadius: "0.5rem",
+    fontSize: "0.875rem",
+    color: "#1E293B",
+    background: "#fff",
+    width: "100%",
+    boxSizing: "border-box",
+    outline: "none",
+    resize: "vertical",
+    minHeight: "90px",
+    fontFamily: "inherit",
+  },
+  errorText: { fontSize: "0.78rem", color: "#DC2626", marginTop: "0.1rem" },
+  assigneeList: {
+    border: "1px solid #E2E8F0",
+    borderRadius: "0.5rem",
+    overflow: "hidden",
+    maxHeight: "200px",
+    overflowY: "auto",
+  },
+  assigneeItem: {
+    display: "flex",
+    alignItems: "center",
+    gap: "0.75rem",
+    padding: "0.6rem 0.875rem",
+    borderBottom: "1px solid #F1F5F9",
+    cursor: "pointer",
+  },
+  assigneeInfo: { flex: 1, minWidth: 0 },
+  assigneeName: {
+    fontSize: "0.875rem",
+    fontWeight: 500,
+    color: "#1E293B",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
+  assigneeEmail: {
+    fontSize: "0.75rem",
+    color: "#64748B",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
+  checkbox: { width: "1rem", height: "1rem", cursor: "pointer", flexShrink: 0, accentColor: "#0C4A6E" },
+  spinnerWrap: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "2rem",
+    color: "#94A3B8",
+    fontSize: "0.875rem",
+    gap: "0.6rem",
+  },
+  footer: {
+    display: "flex",
+    justifyContent: "flex-end",
+    gap: "0.625rem",
+    padding: "1rem 1.5rem",
+    borderTop: "1px solid #E2E8F0",
+    flexShrink: 0,
+  },
+  cancelBtn: {
+    padding: "0.55rem 1.25rem",
+    background: "#F1F5F9",
+    color: "#64748B",
+    border: "1px solid #E2E8F0",
+    borderRadius: "0.5rem",
+    fontSize: "0.875rem",
+    fontWeight: 500,
+    cursor: "pointer",
+  },
+  submitBtn: {
+    padding: "0.55rem 1.25rem",
+    background: "#0C4A6E",
+    color: "#fff",
+    border: "none",
+    borderRadius: "0.5rem",
+    fontSize: "0.875rem",
+    fontWeight: 600,
+    cursor: "pointer",
+  },
+  submitBtnDisabled: { opacity: 0.65, cursor: "not-allowed" },
+  submitError: {
+    padding: "0.75rem 1rem",
+    background: "#FEF2F2",
+    border: "1px solid #FECACA",
+    borderRadius: "0.5rem",
+    color: "#DC2626",
+    fontSize: "0.8rem",
+  },
+};
+
+// ── Spinner ───────────────────────────────────────────────────────────────────
+function Spinner() {
+  return (
+    <span style={{
+      display: "inline-block",
+      width: "1rem",
+      height: "1rem",
+      border: "2px solid #CBD5E1",
+      borderTopColor: "#0C4A6E",
+      borderRadius: "50%",
+      animation: "pdc-spin 0.7s linear infinite",
+    }} />
+  );
+}
+
+// ── PhaseTag ──────────────────────────────────────────────────────────────────
+function PhaseTag({ phase }) {
+  const color = PHASE_COLORS[phase];
+  return (
+    <span style={{
+      display: "inline-flex",
+      alignItems: "center",
+      padding: "0.2rem 0.65rem",
+      borderRadius: "9999px",
+      fontSize: "0.75rem",
+      fontWeight: 700,
+      background: color + "22",
+      color,
+      border: `1px solid ${color}44`,
+    }}>
+      {PHASE_LABELS[phase]}
+    </span>
+  );
+}
+
+// ── TaskEditForm ──────────────────────────────────────────────────────────────
+export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
+  const [title, setTitle]               = useState(task.title || "");
+  const [description, setDescription]   = useState(task.description || "");
+  const [dueDate, setDueDate]           = useState(task.dueDate || "");
+  const [selectedIds, setSelectedIds]   = useState(
+    new Set(task.assignees?.map(a => a.id) || [])
+  );
+
+  const [users, setUsers]               = useState([]);
+  const [usersLoading, setUsersLoading] = useState(true);
+  const [usersError, setUsersError]     = useState(null);
+
+  const [errors, setErrors]             = useState({});
+  const [submitError, setSubmitError]   = useState(null);
+  const [submitting, setSubmitting]     = useState(false);
+
+  // inject spin keyframe once
+  useEffect(() => {
+    if (document.getElementById("pdc-spin-style")) return;
+    const el = document.createElement("style");
+    el.id = "pdc-spin-style";
+    el.textContent = "@keyframes pdc-spin { to { transform: rotate(360deg); } }";
+    document.head.appendChild(el);
+  }, []);
+
+  // fetch active users
+  useEffect(() => {
+    async function load() {
+      try {
+        const { data } = await axios.get(`${API_URL}/users`);
+        setUsers(data.filter(u => u.active));
+      } catch {
+        setUsersError("Failed to load users.");
+      } finally {
+        setUsersLoading(false);
+      }
+    }
+    load();
+  }, []);
+
+  function toggleAssignee(userId) {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      next.has(userId) ? next.delete(userId) : next.add(userId);
+      return next;
+    });
+  }
+
+  function validate() {
+    const e = {};
+    if (!title.trim()) e.title = "Title is required.";
+    if (!dueDate)      e.dueDate = "Due date is required.";
+    return e;
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setSubmitError(null);
+    const e2 = validate();
+    if (Object.keys(e2).length) { setErrors(e2); return; }
+    setErrors({});
+
+    const assignees = users
+      .filter(u => selectedIds.has(u.id))
+      .map(({ id, name, email }) => ({ id, name, email }));
+
+    setSubmitting(true);
+    try {
+      const { data } = await axios.put(`${API_URL}/tasks/${task.id}`, {
+        title: title.trim(),
+        description: description.trim(),
+        dueDate,
+        assignees,
+      });
+      onTaskUpdated(data);
+      onClose();
+    } catch {
+      setSubmitError("Failed to save changes. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function handleBackdropClick(e) {
+    if (e.target === e.currentTarget) onClose();
+  }
+
+  return (
+    <div style={S.backdrop} onClick={handleBackdropClick}>
+      <div style={S.modal} role="dialog" aria-modal="true" aria-label="Edit Task">
+        {/* header */}
+        <div style={S.header}>
+          <div style={S.headerLeft}>
+            <h2 style={S.headerTitle}>Edit Task</h2>
+            <PhaseTag phase={task.phase} />
+            <span style={{ fontSize: "0.8rem", color: "#94A3B8" }}>Week {task.weekNumber}</span>
+          </div>
+          <button style={S.closeBtn} onClick={onClose} aria-label="Close">✕</button>
+        </div>
+
+        {/* body */}
+        <form onSubmit={handleSubmit} noValidate>
+          <div style={S.body}>
+            {/* title */}
+            <div style={S.formGroup}>
+              <label style={S.label}>
+                Title<span style={S.required}>*</span>
+              </label>
+              <input
+                style={{ ...S.input, ...(errors.title ? S.inputError : {}) }}
+                placeholder="Task title"
+                value={title}
+                onChange={e => { setTitle(e.target.value); setErrors(prev => ({ ...prev, title: undefined })); }}
+                autoFocus
+              />
+              {errors.title && <span style={S.errorText}>{errors.title}</span>}
+            </div>
+
+            {/* description */}
+            <div style={S.formGroup}>
+              <label style={S.label}>Description</label>
+              <textarea
+                style={S.textarea}
+                placeholder="Optional — add context or instructions"
+                value={description}
+                onChange={e => setDescription(e.target.value)}
+              />
+            </div>
+
+            {/* due date */}
+            <div style={S.formGroup}>
+              <label style={S.label}>
+                Due Date<span style={S.required}>*</span>
+              </label>
+              <input
+                type="date"
+                style={{ ...S.input, ...(errors.dueDate ? S.inputError : {}) }}
+                value={dueDate}
+                onChange={e => { setDueDate(e.target.value); setErrors(prev => ({ ...prev, dueDate: undefined })); }}
+              />
+              {errors.dueDate && <span style={S.errorText}>{errors.dueDate}</span>}
+            </div>
+
+            {/* assignees */}
+            <div style={S.formGroup}>
+              <label style={S.label}>
+                Assignees
+                {selectedIds.size > 0 && (
+                  <span style={{ fontWeight: 400, color: "#0C4A6E", marginLeft: "0.4rem" }}>
+                    ({selectedIds.size} selected)
+                  </span>
+                )}
+              </label>
+              <div style={S.assigneeList}>
+                {usersLoading ? (
+                  <div style={S.spinnerWrap}><Spinner /> Loading users…</div>
+                ) : usersError ? (
+                  <div style={{ ...S.spinnerWrap, color: "#DC2626" }}>{usersError}</div>
+                ) : users.length === 0 ? (
+                  <div style={S.spinnerWrap}>No active users found.</div>
+                ) : (
+                  users.map((user, idx) => {
+                    const checked = selectedIds.has(user.id);
+                    return (
+                      <label
+                        key={user.id}
+                        style={{
+                          ...S.assigneeItem,
+                          ...(idx === users.length - 1 ? { borderBottom: "none" } : {}),
+                          background: checked ? "#EFF6FF" : "transparent",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          style={S.checkbox}
+                          checked={checked}
+                          onChange={() => toggleAssignee(user.id)}
+                        />
+                        <div style={S.assigneeInfo}>
+                          <div style={S.assigneeName}>{user.name}</div>
+                          <div style={S.assigneeEmail}>{user.email}</div>
+                        </div>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* status (read-only — changed via card dropdown) */}
+            <div style={S.formGroup}>
+              <label style={S.label}>Status</label>
+              <span style={{
+                display: "inline-flex",
+                alignItems: "center",
+                padding: "0.35rem 0.75rem",
+                borderRadius: "9999px",
+                fontSize: "0.8rem",
+                fontWeight: 600,
+                background: "#F1F5F9",
+                color: "#64748B",
+                border: "1px solid #E2E8F0",
+                width: "fit-content",
+              }}>
+                {task.status}
+              </span>
+            </div>
+
+            {/* submit error */}
+            {submitError && <div style={S.submitError}>{submitError}</div>}
+          </div>
+
+          {/* footer */}
+          <div style={S.footer}>
+            <button type="button" style={S.cancelBtn} onClick={onClose} disabled={submitting}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              style={{ ...S.submitBtn, ...(submitting ? S.submitBtnDisabled : {}) }}
+              disabled={submitting}
+            >
+              {submitting ? "Saving…" : "Save Changes"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
