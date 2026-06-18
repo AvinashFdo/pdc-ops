@@ -612,7 +612,7 @@ export default function ManualPage({ currentUser }) {
   useEffect(() => {
     if (isMountRef.current) { isMountRef.current = false; return; }
     fetchTasks(selectedWeek);
-  }, [selectedWeek]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedWeek]);
 
   // on mount: load initial week then background-fill dot data for all other weeks
   useEffect(() => {
