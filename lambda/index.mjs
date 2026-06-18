@@ -13,8 +13,12 @@ import { randomUUID } from "crypto";
 const client = new DynamoDBClient({ region: process.env.AWS_REGION ?? "us-east-1" });
 const db = DynamoDBDocumentClient.from(client);
 
-const USERS_TABLE = process.env.USERS_TABLE;
-const TASKS_TABLE = process.env.TASKS_TABLE;
+const USERS_TABLE     = process.env.USERS_TABLE;
+const TASKS_TABLE     = process.env.TASKS_TABLE;
+const AZURE_TENANT_ID = process.env.AZURE_TENANT_ID;
+const AZURE_CLIENT_ID = process.env.AZURE_CLIENT_ID;
+const AZURE_CLIENT_SECRET = process.env.AZURE_CLIENT_SECRET;
+const MAIL_SENDER     = process.env.MAIL_SENDER;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -28,6 +32,134 @@ function response(statusCode, body) {
     headers: { "Content-Type": "application/json", ...CORS_HEADERS },
     body: JSON.stringify(body),
   };
+}
+
+// ── Email helpers ─────────────────────────────────────────────────────────────
+
+function escHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+async function sendEmail(toRecipients, subject, htmlBody) {
+  // Obtain OAuth2 token via client_credentials grant
+  const tokenRes = await fetch(
+    `https://login.microsoftonline.com/${AZURE_TENANT_ID}/oauth2/v2.0/token`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        client_id: AZURE_CLIENT_ID,
+        client_secret: AZURE_CLIENT_SECRET,
+        scope: "https://graph.microsoft.com/.default",
+      }),
+    }
+  );
+  if (!tokenRes.ok) {
+    throw new Error(`Token request failed: ${tokenRes.status} ${await tokenRes.text()}`);
+  }
+  const { access_token } = await tokenRes.json();
+
+  // Send via Microsoft Graph sendMail
+  const mailRes = await fetch(
+    `https://graph.microsoft.com/v1.0/users/${MAIL_SENDER}/sendMail`,
+    {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${access_token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        message: {
+          subject,
+          body: { contentType: "HTML", content: htmlBody },
+          from: { emailAddress: { address: MAIL_SENDER, name: "PDC Operations" } },
+          toRecipients: toRecipients.map(r => ({
+            emailAddress: { address: r.email, name: r.name },
+          })),
+        },
+        saveToSentItems: false,
+      }),
+    }
+  );
+  if (!mailRes.ok) {
+    throw new Error(`Graph sendMail failed: ${mailRes.status} ${await mailRes.text()}`);
+  }
+}
+
+function buildAssignmentEmailHtml(task, assigneeName) {
+  const phaseColors = {
+    P: { bg: "#C2622D", label: "Plan" },
+    D: { bg: "#2E6FA3", label: "Deliver" },
+    C: { bg: "#3A7D5B", label: "Close" },
+  };
+  const pc = phaseColors[task.phase] || phaseColors.D;
+  const phaseLabel = pc.label;
+  const phaseColor = pc.bg;
+  const dueDateStr = task.dueDate
+    ? new Date(task.dueDate + "T00:00:00").toLocaleDateString("en-GB", {
+        day: "2-digit", month: "long", year: "numeric",
+      })
+    : "Not set";
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background:#F1F5F9;font-family:'Segoe UI',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#F1F5F9;padding:32px 16px;">
+    <tr><td align="center">
+      <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);max-width:560px;width:100%;">
+        <tr>
+          <td style="background:${pc.bg};padding:24px 32px;">
+            <p style="margin:0;font-size:11px;color:rgba(255,255,255,0.6);letter-spacing:0.1em;text-transform:uppercase;font-weight:600;">NEXT Education Group</p>
+            <h1 style="margin:6px 0 0;font-size:20px;font-weight:700;color:#ffffff;">PDC Operations Manual</h1>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:32px;">
+            <p style="margin:0 0 8px;font-size:15px;color:#1E293B;">Hi ${escHtml(assigneeName)},</p>
+            <p style="margin:0 0 24px;font-size:15px;color:#475569;line-height:1.6;">
+              A new task has been assigned to you in the PDC Operations Manual.
+            </p>
+            <table width="100%" cellpadding="0" cellspacing="0" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;margin-bottom:24px;">
+              <tr>
+                <td style="padding:20px 24px;">
+                  <p style="margin:0 0 4px;">
+                    <span style="display:inline-block;padding:2px 10px;border-radius:9999px;font-size:11px;font-weight:700;background:${phaseColor}22;color:${phaseColor};border:1px solid ${phaseColor}44;">${escHtml(phaseLabel)} &middot; Week ${escHtml(String(task.weekNumber))}</span>
+                  </p>
+                  <h2 style="margin:10px 0 0;font-size:17px;font-weight:700;color:#0C4A6E;">${escHtml(task.title)}</h2>
+                  ${task.description ? `<p style="margin:8px 0 0;font-size:14px;color:#64748B;line-height:1.6;">${escHtml(task.description)}</p>` : ""}
+                  <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;border-top:1px solid #E2E8F0;padding-top:16px;">
+                    <tr>
+                      <td style="font-size:12px;color:#94A3B8;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;padding-bottom:4px;">Due Date</td>
+                    </tr>
+                    <tr>
+                      <td style="font-size:14px;color:#1E293B;font-weight:600;">${escHtml(dueDateStr)}</td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+            </table>
+            <p style="margin:0;font-size:14px;color:#64748B;line-height:1.6;">
+              Please log in to the PDC Operations Manual to view the full details and update the task status when you begin work.
+            </p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:20px 32px;background:#F8FAFC;border-top:1px solid #E2E8F0;">
+            <p style="margin:0;font-size:13px;color:#475569;font-weight:600;">PDC Operations Team</p>
+            <p style="margin:4px 0 0;font-size:11px;color:#94A3B8;">NEXT Education Group &middot; This is an automated notification, please do not reply.</p>
+          </td>
+        </tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
 }
 
 // ── Users ─────────────────────────────────────────────────────────────────────
@@ -149,7 +281,21 @@ async function createTask(body) {
   };
 
   await db.send(new PutCommand({ TableName: TASKS_TABLE, Item: item }));
-  return response(201, item);
+
+  // Send assignment emails — failures are logged but never block the response
+  for (const assignee of (item.assignees ?? [])) {
+    try {
+      await sendEmail(
+        [{ name: assignee.name, email: assignee.email }],
+        `New Task Assigned: ${item.title}`,
+        buildAssignmentEmailHtml(item, assignee.name)
+      );
+    } catch (err) {
+      console.error(`Assignment email failed for ${assignee.email}:`, err);
+    }
+  }
+
+  return response(200, item);
 }
 
 async function updateTask(id, body) {

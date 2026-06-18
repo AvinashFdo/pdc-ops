@@ -318,8 +318,14 @@ export default function TaskForm({ weekNumber, phase, currentUser, onClose, onTa
       });
       onTaskCreated(data);
       onClose();
-    } catch {
-      setSubmitError("Failed to create task. Please try again.");
+    } catch (err) {
+      console.error("Task creation error:", err);
+      if (err.response?.data?.id) {
+        onTaskCreated(err.response.data);
+        onClose();
+      } else {
+        setSubmitError("Failed to create task. Please try again.");
+      }
     } finally {
       setSubmitting(false);
     }

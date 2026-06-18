@@ -31,8 +31,8 @@ const AVATAR_PALETTE = ["#0C4A6E", "#2E6FA3", "#C2622D", "#3A7D5B", "#7C3AED", "
 
 const PHASE_CARD = {
   P: { cardBorder: "#FBBF8A", cardBg: "#FFF4EE", colBg: "#FFF4EE", subtitle: "Planning for upcoming semester" },
-  D: { cardBorder: "#93C5FD", cardBg: "#EFF7FF", colBg: "#EFF7FF", subtitle: "Delivering semester activities" },
-  C: { cardBorder: "#86EFAC", cardBg: "#F0FAF4", colBg: "#F0FAF4", subtitle: "Closing semester activities" },
+  D: { cardBorder: "#93C5FD", cardBg: "#EFF7FF", colBg: "#EFF7FF", subtitle: "Delivering current semester" },
+  C: { cardBorder: "#86EFAC", cardBg: "#F0FAF4", colBg: "#F0FAF4", subtitle: "Closing previous semester" },
 };
 
 // ── helpers ───────────────────────────────────────────────────────────────────
