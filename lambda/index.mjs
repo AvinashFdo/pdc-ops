@@ -428,7 +428,7 @@ async function handleDeadlineReminders() {
     if (!task.assignees || task.assignees.length === 0) continue;
 
     let type = null;
-    if (task.dueDate === twoDaysLater) {
+    if (task.dueDate === twoDaysLater && task.status !== "Completed") {
       type = "2day";
     } else if (task.dueDate === today && task.status !== "Completed") {
       type = "deadline";

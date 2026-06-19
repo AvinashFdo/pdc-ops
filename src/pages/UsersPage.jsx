@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { API_URL } from "../auth/authConfig";
+import { useIsMobile } from "../hooks/useIsMobile";
+import ConfirmModal from "../components/ConfirmModal";
 
 // ── avatar helpers ────────────────────────────────────────────────────────────
 const AVATAR_PALETTE = ["#0C4A6E", "#2E6FA3", "#C2622D", "#3A7D5B", "#7C3AED", "#BE185D"];
@@ -252,6 +254,7 @@ function btn(variant) {
 
 // ── component ─────────────────────────────────────────────────────────────────
 export default function UsersPage() {
+  const isMobile = useIsMobile();
   const [users, setUsers]           = useState([]);
   const [loading, setLoading]       = useState(true);
   const [error, setError]           = useState(null);
@@ -260,6 +263,7 @@ export default function UsersPage() {
   const [form, setForm]             = useState({ name: "", emailUsername: "", role: "User" });
   const [formError, setFormError]   = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmModal, setConfirmModal] = useState(null);
 
   useEffect(() => { fetchUsers(); }, []);
 
@@ -307,11 +311,16 @@ export default function UsersPage() {
     }
   }
 
-  async function handleRemove(user) {
-    if (!window.confirm(`Remove ${user.name}? This action cannot be undone.`)) return;
+  function handleRemove(user) {
+    setConfirmModal({ userId: user.id, userName: user.name });
+  }
+
+  async function confirmUserRemove() {
+    const { userId } = confirmModal;
+    setConfirmModal(null);
     try {
-      await axios.delete(`${API_URL}/users/${user.id}`);
-      setUsers(prev => prev.filter(u => u.id !== user.id));
+      await axios.delete(`${API_URL}/users/${userId}`);
+      setUsers(prev => prev.filter(u => u.id !== userId));
     } catch {
       alert("Failed to remove user.");
     }
@@ -357,7 +366,7 @@ export default function UsersPage() {
 
   // ── render ───────────────────────────────────────────────────────────────────
   return (
-    <div style={S.page}>
+    <div style={{ ...S.page, padding: isMobile ? "1rem" : "2rem" }}>
       {/* header */}
       <div style={{ marginBottom: "1.5rem" }}>
         <h1 style={S.pageTitle}>User Management</h1>
@@ -431,7 +440,7 @@ export default function UsersPage() {
         <div style={S.cardHead}>
           <span style={S.cardTitle}>Add New User</span>
         </div>
-        <form onSubmit={handleAddUser} style={S.form}>
+        <form onSubmit={handleAddUser} style={{ ...S.form, ...(isMobile ? { display: "flex", flexDirection: "column", gap: "1rem" } : {}) }}>
           {/* full name */}
           <div style={S.formGroup}>
             <label style={S.label}>Full Name</label>
@@ -484,12 +493,24 @@ export default function UsersPage() {
           {formError && <span style={S.formError}>{formError}</span>}
         </form>
       </div>
+
+      {confirmModal && (
+        <ConfirmModal
+          title="Remove User"
+          message={`Remove ${confirmModal.userName}? They will lose access to the PDC system immediately.`}
+          confirmLabel="Remove"
+          confirmColor="#DC2626"
+          onConfirm={confirmUserRemove}
+          onClose={() => setConfirmModal(null)}
+        />
+      )}
     </div>
   );
 }
 
 // ── UserRow subcomponent ──────────────────────────────────────────────────────
 function UserRow({ user, isEditing, editForm, onEditFormChange, onEdit, onSave, onCancel, onToggleActive, onRemove }) {
+  const isMobile = useIsMobile();
   const rowStyle = {
     ...S.row,
     ...(user.active ? {} : { opacity: 0.55 }),
@@ -531,20 +552,30 @@ function UserRow({ user, isEditing, editForm, onEditFormChange, onEdit, onSave, 
         <>
           <div style={S.userInfo}>
             <div style={S.userName}>{user.name}</div>
-            <div style={S.userEmail}>{user.email}</div>
+            {!isMobile && <div style={S.userEmail}>{user.email}</div>}
           </div>
           <span style={badge(user.role)}>{user.role}</span>
           <div style={S.actions}>
             {user.active && (
-              <button style={btn("edit")} onClick={() => onEdit(user)}>Edit</button>
+              <button
+                style={{ ...btn("edit"), ...(isMobile ? { padding: "0.35rem 0.5rem" } : {}) }}
+                onClick={() => onEdit(user)}
+              >
+                {isMobile ? "✏️" : "Edit"}
+              </button>
             )}
             <button
-              style={btn(user.active ? "disable" : "enable")}
+              style={{ ...btn(user.active ? "disable" : "enable"), ...(isMobile ? { padding: "0.35rem 0.5rem" } : {}) }}
               onClick={() => onToggleActive(user)}
             >
-              {user.active ? "Disable" : "Enable"}
+              {isMobile ? (user.active ? "🚫" : "✓") : (user.active ? "Disable" : "Enable")}
             </button>
-            <button style={btn("remove")} onClick={() => onRemove(user)}>Remove</button>
+            <button
+              style={{ ...btn("remove"), ...(isMobile ? { padding: "0.35rem 0.5rem" } : {}) }}
+              onClick={() => onRemove(user)}
+            >
+              {isMobile ? "🗑️" : "Remove"}
+            </button>
           </div>
         </>
       )}

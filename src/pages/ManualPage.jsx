@@ -3,6 +3,9 @@ import axios from "axios";
 import { API_URL } from "../auth/authConfig";
 import TaskForm from "../components/TaskForm";
 import TaskEditForm from "../components/TaskEditForm";
+import TaskDetailModal from "../components/TaskDetailModal";
+import ConfirmModal from "../components/ConfirmModal";
+import { useIsMobile } from "../hooks/useIsMobile";
 
 // ── constants ──────────────────────────────────────────────────────────────────
 const PHASES = [
@@ -443,19 +446,22 @@ function AssigneePills({ assignees }) {
 }
 
 // ── TaskCard ──────────────────────────────────────────────────────────────────
-function TaskCard({ task, phase, isAdmin, currentUser, isUpdating, index, total, onStatusUpdate, onEdit, onDelete, onMoveUp, onMoveDown }) {
+function TaskCard({ task, phase, canEdit, currentUser, isUpdating, index, total, onStatusUpdate, onEdit, onDelete, onMoveUp, onMoveDown, onCardClick }) {
   const pc = PHASE_CARD[phase] || PHASE_CARD.P;
   const phaseColor = PHASES.find(p => p.key === phase)?.color || "#0C4A6E";
   const canUpdateStatus = task.assignees?.some(a => a.id === currentUser?.id);
 
   return (
-    <div style={{ ...S.taskCard, background: pc.cardBg, border: `1px solid ${pc.cardBorder}` }}>
+    <div
+      style={{ ...S.taskCard, background: pc.cardBg, border: `1px solid ${pc.cardBorder}`, cursor: canEdit ? "default" : "pointer" }}
+      onClick={() => { if (!canEdit && onCardClick) onCardClick(task); }}
+    >
       {/* title (left) + right col: badge + admin buttons */}
       <div style={S.titleRow}>
         <span style={S.taskTitle}>{task.title}</span>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "4px", flexShrink: 0 }}>
           <StatusBadge status={task.status} />
-          {isAdmin && (
+          {canEdit && (
             <div style={{ display: "flex", gap: "3px" }}>
               <button
                 style={{ ...S.adminBtn, fontSize: "11px", opacity: index === 0 ? 0.3 : 0.75, cursor: index === 0 ? "default" : "pointer" }}
@@ -533,7 +539,7 @@ function TaskCard({ task, phase, isAdmin, currentUser, isUpdating, index, total,
 }
 
 // ── PhaseColumn ───────────────────────────────────────────────────────────────
-function PhaseColumn({ phase, label, color, tasks, isAdmin, currentUser, updatingId, onStatusUpdate, onAddTask, onEditTask, onDeleteTask, onReorder }) {
+function PhaseColumn({ phase, label, color, tasks, canEdit, currentUser, updatingId, onStatusUpdate, onAddTask, onEditTask, onDeleteTask, onReorder, onCardClick }) {
   const pc = PHASE_CARD[phase] || PHASE_CARD.P;
   return (
     <div style={{ ...S.column, background: "#FFFFFF", border: `1px solid ${pc.cardBorder}` }}>
@@ -566,7 +572,7 @@ function PhaseColumn({ phase, label, color, tasks, isAdmin, currentUser, updatin
               phase={phase}
               index={idx}
               total={tasks.length}
-              isAdmin={isAdmin}
+              canEdit={canEdit}
               currentUser={currentUser}
               isUpdating={updatingId === task.id}
               onStatusUpdate={onStatusUpdate}
@@ -574,12 +580,13 @@ function PhaseColumn({ phase, label, color, tasks, isAdmin, currentUser, updatin
               onDelete={onDeleteTask}
               onMoveUp={() => onReorder(phase, task.id, "up")}
               onMoveDown={() => onReorder(phase, task.id, "down")}
+              onCardClick={onCardClick}
             />
           ))
         )}
       </div>
 
-      {isAdmin && (
+      {canEdit && (
         <button
           style={{ ...S.addTaskBtn, border: `1px dashed ${color}`, color }}
           onClick={onAddTask}
@@ -606,17 +613,20 @@ export default function ManualPage({ currentUser }) {
   const [updatingId, setUpdatingId]     = useState(null);
   const [taskForm, setTaskForm]         = useState({ open: false, phase: null });
   const [editModal, setEditModal]       = useState({ open: false, task: null });
+  const [confirmModal, setConfirmModal] = useState(null);
   const [filterStatus, setFilterStatus] = useState("All Statuses");
   const [filterPerson, setFilterPerson] = useState("");
   const [myTasksOnly, setMyTasksOnly]   = useState(false);
   const [allUsers, setAllUsers]         = useState([]);
+  const [editMode, setEditMode]         = useState(true);
+  const [selectedTask, setSelectedTask] = useState(null);
 
   const isMountRef = useRef(true);
-  const isAdmin = currentUser?.role === "Admin";
+  const canEdit = currentUser?.role === "Admin" && editMode;
 
   // fetch active users for the person filter dropdown (admin only, mount-once)
   useEffect(() => {
-    if (!isAdmin) return;
+    if (currentUser?.role !== "Admin") return;
     axios.get(`${API_URL}/users`)
       .then(({ data }) => setAllUsers((data ?? []).filter(u => u.active)))
       .catch(() => {});
@@ -714,12 +724,17 @@ export default function ManualPage({ currentUser }) {
     }
   }
 
-  async function handleTaskDelete(task, phase) {
-    if (!window.confirm("Delete this task?")) return;
+  function handleTaskDelete(task, phase) {
+    setConfirmModal({ taskId: task.id, phase });
+  }
+
+  async function confirmTaskDelete() {
+    const { taskId, phase } = confirmModal;
+    setConfirmModal(null);
     try {
-      await axios.delete(`${API_URL}/tasks/${task.id}`);
+      await axios.delete(`${API_URL}/tasks/${taskId}`);
       setTasks(prev => {
-        const updated = prev[phase].filter(t => t.id !== task.id);
+        const updated = prev[phase].filter(t => t.id !== taskId);
         setWeekDotData(wp => ({
           ...wp,
           [selectedWeek]: { ...wp[selectedWeek], [phase]: updated.length > 0 },
@@ -763,8 +778,25 @@ export default function ManualPage({ currentUser }) {
     });
   }
 
+  function handleCardClick(task) {
+    if (!canEdit) setSelectedTask(task);
+  }
+
+  function handleDetailStatusChange(taskId, newStatus) {
+    setTasks(prev => {
+      const updated = {};
+      for (const phase of ["P", "D", "C"]) {
+        updated[phase] = prev[phase].map(t =>
+          t.id === taskId ? { ...t, status: newStatus } : t
+        );
+      }
+      return updated;
+    });
+    setSelectedTask(prev => prev?.id === taskId ? { ...prev, status: newStatus } : prev);
+  }
+
   function applyFilters(taskList) {
-    if (isAdmin) {
+    if (currentUser?.role === "Admin") {
       return taskList.filter(t =>
         (filterStatus === "All Statuses" || t.status === filterStatus) &&
         (filterPerson === "" || t.assignees?.some(a => a.name === filterPerson))
@@ -777,14 +809,15 @@ export default function ManualPage({ currentUser }) {
   }
 
   const hasAdminFilter = filterStatus !== "All Statuses" || filterPerson !== "";
+  const isMobile = useIsMobile();
 
   const currentSem = semesterOf(selectedWeek);
 
   return (
-    <div style={S.wrapper}>
+    <div style={{ ...S.wrapper, ...(isMobile ? { height: "auto", overflow: "visible" } : {}) }}>
 
-      {/* ── sidebar ──────────────────────────────────────────────────────── */}
-      <div style={S.sidebar}>
+      {/* ── sidebar (desktop only) ─────────────────────────────────────── */}
+      {!isMobile && <div style={S.sidebar}>
         <div style={S.sidebarTop}>
           <span style={S.sidebarTopLabel}>PDC Schedule</span>
         </div>
@@ -837,27 +870,84 @@ export default function ManualPage({ currentUser }) {
             </div>
           );
         })}
-      </div>
+      </div>}
 
       {/* ── main content ─────────────────────────────────────────────────── */}
-      <div style={S.main}>
+      <div style={{ ...S.main, ...(isMobile ? { overflowY: "visible" } : {}) }}>
 
-        {/* sticky header */}
-        <div style={S.mainHeader}>
-          <h1 style={S.weekTitle}>Week {selectedWeek}</h1>
-          <span style={S.semesterChip}>{currentSem?.label}</span>
-        </div>
+        {/* sticky header — desktop only */}
+        {!isMobile && (
+          <div style={S.mainHeader}>
+            <h1 style={S.weekTitle}>Week {selectedWeek}</h1>
+            <span style={S.semesterChip}>{currentSem?.label}</span>
+          </div>
+        )}
+
+        {/* mobile week navigation */}
+        {isMobile && (
+          <div style={{
+            position: "sticky", top: "56px", zIndex: 9,
+            background: "#fff", borderBottom: "1px solid #E2E8F0",
+            padding: "10px 16px", display: "flex", alignItems: "center",
+            gap: "8px", flexShrink: 0,
+          }}>
+            <button
+              onClick={() => setSelectedWeek(w => Math.max(1, w - 1))}
+              disabled={selectedWeek <= 1}
+              style={{
+                background: "none", border: "1px solid #E2E8F0", borderRadius: "6px",
+                padding: "4px 10px", fontSize: "1rem",
+                cursor: selectedWeek <= 1 ? "not-allowed" : "pointer",
+                opacity: selectedWeek <= 1 ? 0.4 : 1, color: "#1E293B",
+              }}
+            >←</button>
+            <div style={{ flex: 1, textAlign: "center" }}>
+              <div style={{ fontSize: "0.875rem", fontWeight: 700, color: "#0C4A6E" }}>
+                {currentSem?.label} · {weekLabel(selectedWeek)}
+              </div>
+            </div>
+            <button
+              onClick={() => setSelectedWeek(w => Math.min(52, w + 1))}
+              disabled={selectedWeek >= 52}
+              style={{
+                background: "none", border: "1px solid #E2E8F0", borderRadius: "6px",
+                padding: "4px 10px", fontSize: "1rem",
+                cursor: selectedWeek >= 52 ? "not-allowed" : "pointer",
+                opacity: selectedWeek >= 52 ? 0.4 : 1, color: "#1E293B",
+              }}
+            >→</button>
+            <select
+              value={currentSem?.label}
+              onChange={e => {
+                const sem = SEMESTERS.find(s => s.label === e.target.value);
+                if (sem) setSelectedWeek(sem.start);
+              }}
+              style={{
+                padding: "4px 8px", border: "1px solid #E2E8F0", borderRadius: "6px",
+                fontSize: "0.78rem", color: "#1E293B", background: "#fff",
+                cursor: "pointer", fontFamily: "inherit", outline: "none",
+              }}
+            >
+              {SEMESTERS.map(s => (
+                <option key={s.label} value={s.label}>{s.label}</option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* filter bar — admin: status + person dropdowns; user: my-tasks toggle */}
-        {isAdmin && (
+        {currentUser?.role === "Admin" && (
           <div style={{
             background: "#fff",
-            padding: "10px 24px",
+            padding: isMobile ? "10px 16px" : "10px 24px",
             borderBottom: "1px solid #E2E8F0",
             display: "flex",
-            alignItems: "center",
-            gap: "12px",
+            flexDirection: isMobile ? "column" : "row",
+            alignItems: isMobile ? "stretch" : "center",
+            gap: isMobile ? "8px" : "12px",
+            flexWrap: isMobile ? "nowrap" : "wrap",
             flexShrink: 0,
+            width: "100%",
           }}>
             <select
               value={filterStatus}
@@ -872,6 +962,7 @@ export default function ManualPage({ currentUser }) {
                 cursor: "pointer",
                 fontFamily: "inherit",
                 outline: "none",
+                ...(isMobile ? { width: "100%" } : {}),
               }}
             >
               <option value="All Statuses">All Statuses</option>
@@ -892,6 +983,7 @@ export default function ManualPage({ currentUser }) {
                 cursor: "pointer",
                 fontFamily: "inherit",
                 outline: "none",
+                ...(isMobile ? { width: "100%" } : {}),
               }}
             >
               <option value="">All People</option>
@@ -917,10 +1009,28 @@ export default function ManualPage({ currentUser }) {
                 Clear filters
               </button>
             )}
+            <div
+              onClick={() => setEditMode(v => !v)}
+              style={{ marginLeft: isMobile ? 0 : "auto", display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}
+            >
+              <span style={{ fontSize: "12px", fontWeight: 600, color: "#475569" }}>Edit Mode</span>
+              <div style={{
+                width: "36px", height: "20px", borderRadius: "10px",
+                background: editMode ? "#1D4ED8" : "#CBD5E1",
+                position: "relative", transition: "background 0.2s", cursor: "pointer",
+              }}>
+                <div style={{
+                  position: "absolute", top: "2px",
+                  left: editMode ? "18px" : "2px",
+                  width: "16px", height: "16px", borderRadius: "50%",
+                  background: "#fff", transition: "left 0.2s",
+                }} />
+              </div>
+            </div>
           </div>
         )}
 
-        {!isAdmin && (
+        {currentUser?.role !== "Admin" && (
           <div style={{
             background: "#fff",
             padding: "10px 24px",
@@ -973,7 +1083,7 @@ export default function ManualPage({ currentUser }) {
             <span>Loading tasks…</span>
           </div>
         ) : (
-          <div style={S.columnsWrap}>
+          <div style={{ ...S.columnsWrap, ...(isMobile ? { gridTemplateColumns: "1fr", padding: "0.75rem" } : {}) }}>
             {PHASES.map(({ key, label, color }) => (
               <PhaseColumn
                 key={key}
@@ -981,7 +1091,7 @@ export default function ManualPage({ currentUser }) {
                 label={label}
                 color={color}
                 tasks={applyFilters(tasks[key])}
-                isAdmin={isAdmin}
+                canEdit={canEdit}
                 currentUser={currentUser}
                 updatingId={updatingId}
                 onStatusUpdate={handleStatusUpdate}
@@ -989,6 +1099,7 @@ export default function ManualPage({ currentUser }) {
                 onEditTask={task => setEditModal({ open: true, task })}
                 onDeleteTask={task => handleTaskDelete(task, key)}
                 onReorder={handleReorder}
+                onCardClick={handleCardClick}
               />
             ))}
           </div>
@@ -1033,6 +1144,32 @@ export default function ManualPage({ currentUser }) {
           task={editModal.task}
           onClose={() => setEditModal({ open: false, task: null })}
           onTaskUpdated={handleTaskUpdated}
+        />
+      )}
+
+      {/* task detail modal */}
+      {selectedTask && (() => {
+        const phaseInfo = PHASES.find(p => p.key === selectedTask.phase) || PHASES[0];
+        return (
+          <TaskDetailModal
+            task={selectedTask}
+            currentUser={currentUser}
+            onClose={() => setSelectedTask(null)}
+            onStatusChange={handleDetailStatusChange}
+            phaseConfig={{ color: phaseInfo.color, label: phaseInfo.label }}
+          />
+        );
+      })()}
+
+      {/* delete confirm modal */}
+      {confirmModal && (
+        <ConfirmModal
+          title="Delete Task"
+          message="This action cannot be undone. The task will be permanently removed."
+          confirmLabel="Delete"
+          confirmColor="#DC2626"
+          onConfirm={confirmTaskDelete}
+          onClose={() => setConfirmModal(null)}
         />
       )}
     </div>

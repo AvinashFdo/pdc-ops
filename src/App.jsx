@@ -6,6 +6,7 @@ import LoginPage from './components/LoginPage'
 import UsersPage from './pages/UsersPage'
 import ManualPage from './pages/ManualPage'
 import { API_URL } from './auth/authConfig'
+import { useIsMobile } from './hooks/useIsMobile'
 
 export default function App() {
   const { instance, accounts, inProgress } = useMsal()
@@ -14,7 +15,9 @@ export default function App() {
   const [appUser, setAppUser]           = useState(null)
   const [userLoading, setUserLoading]   = useState(true)
   const [accessDenied, setAccessDenied] = useState(false)
-  const [currentView, setCurrentView] = useState('manual')
+  const [currentView, setCurrentView] = useState(
+    window.location.pathname === '/users' ? 'users' : 'manual'
+  )
 
   // handle MSAL redirect on first load
   useEffect(() => {
@@ -56,6 +59,18 @@ export default function App() {
   const handleSignOut = () => {
     instance.clearCache()
     window.location.href = window.location.origin
+  }
+
+  useEffect(() => {
+    const handler = (e) => setCurrentView(e.state?.view || 'manual')
+    window.addEventListener('popstate', handler)
+    return () => window.removeEventListener('popstate', handler)
+  }, [])
+
+  function handleNav(view) {
+    const path = view === 'users' ? '/users' : '/'
+    window.history.pushState({ view }, '', path)
+    setCurrentView(view)
   }
 
   // ── MSAL interaction in progress ─────────────────────────────────────────
@@ -115,7 +130,7 @@ export default function App() {
       <NavBar
         user={appUser}
         currentView={currentView}
-        onNav={setCurrentView}
+        onNav={handleNav}
         onSignOut={handleSignOut}
       />
       <div style={{ paddingTop: 56 }}>
@@ -150,6 +165,7 @@ function Splash({ message }) {
 // ── NavBar ────────────────────────────────────────────────────────────────────
 function NavBar({ user, currentView, onNav, onSignOut }) {
   const isAdmin = user?.role === 'Admin'
+  const isMobile = useIsMobile()
 
   return (
     <div style={{
@@ -171,9 +187,11 @@ function NavBar({ user, currentView, onNav, onSignOut }) {
           <div style={{ fontSize: '0.875rem', fontWeight: 700, color: '#1E293B', lineHeight: 1.25 }}>
             PDC Operations Manual
           </div>
-          <div style={{ fontSize: '0.58rem', color: '#64748B', letterSpacing: '0.1em', fontWeight: 600 }}>
-            PREPARE · DELIVER · CLOSE
-          </div>
+          {!isMobile && (
+            <div style={{ fontSize: '0.58rem', color: '#64748B', letterSpacing: '0.1em', fontWeight: 600 }}>
+              PREPARE · DELIVER · CLOSE
+            </div>
+          )}
         </div>
       </button>
 
@@ -181,20 +199,36 @@ function NavBar({ user, currentView, onNav, onSignOut }) {
 
       {/* admin-only nav */}
       {isAdmin && (
-        <NavBtn
-          label="Users"
-          active={currentView === 'users'}
-          onClick={() => onNav(currentView === 'users' ? 'manual' : 'users')}
-        />
+        isMobile ? (
+          <button
+            onClick={() => onNav(currentView === 'users' ? 'manual' : 'users')}
+            style={{
+              padding: '0.35rem 0.6rem',
+              background: currentView === 'users' ? '#0C4A6E' : '#1E293B',
+              border: '1px solid transparent',
+              borderRadius: '0.4rem', color: '#fff',
+              fontSize: '1.1rem', cursor: 'pointer', lineHeight: 1,
+            }}
+            title="Users"
+          >👥</button>
+        ) : (
+          <NavBtn
+            label="Users"
+            active={currentView === 'users'}
+            onClick={() => onNav(currentView === 'users' ? 'manual' : 'users')}
+          />
+        )
       )}
 
       {/* user identity */}
       <div style={{ textAlign: 'right', lineHeight: 1 }}>
-        <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#1E293B' }}>
-          {user?.name}
-        </div>
+        {!isMobile && (
+          <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#1E293B' }}>
+            {user?.name}
+          </div>
+        )}
         <div style={{
-          display: 'inline-block', marginTop: 3,
+          display: 'inline-block', marginTop: isMobile ? 0 : 3,
           fontSize: '0.65rem', fontWeight: 700, letterSpacing: '0.04em',
           padding: '0.1rem 0.45rem', borderRadius: '9999px',
           background: isAdmin ? '#F59E0B' : '#3B82F6',

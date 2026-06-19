@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { API_URL } from "../auth/authConfig";
+import { useIsMobile } from "../hooks/useIsMobile";
 
 const PHASE_COLORS = { P: "#C2622D", D: "#2E6FA3", C: "#3A7D5B" };
 const PHASE_LABELS = { P: "Plan", D: "Deliver", C: "Close" };
@@ -242,6 +243,7 @@ export default function TaskForm({ weekNumber, phase, currentUser, onClose, onTa
   const [description, setDescription] = useState("");
   const [dueDate, setDueDate]         = useState("");
   const [selectedIds, setSelectedIds] = useState(new Set());
+  const [searchQuery, setSearchQuery] = useState("");
 
   const [users, setUsers]             = useState([]);
   const [usersLoading, setUsersLoading] = useState(true);
@@ -250,6 +252,7 @@ export default function TaskForm({ weekNumber, phase, currentUser, onClose, onTa
   const [errors, setErrors]           = useState({});
   const [submitError, setSubmitError] = useState(null);
   const [submitting, setSubmitting]   = useState(false);
+  const isMobile = useIsMobile();
 
   // inject spin keyframe once
   useEffect(() => {
@@ -336,9 +339,18 @@ export default function TaskForm({ weekNumber, phase, currentUser, onClose, onTa
     if (e.target === e.currentTarget) onClose();
   }
 
+  const filteredUsers = users
+    .filter(user => {
+      if (selectedIds.has(user.id)) return true;
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.trim().toLowerCase();
+      return user.name.toLowerCase().includes(q) || user.email.toLowerCase().includes(q);
+    })
+    .sort((a, b) => (selectedIds.has(b.id) ? 1 : 0) - (selectedIds.has(a.id) ? 1 : 0));
+
   return (
-    <div style={S.backdrop} onClick={handleBackdropClick}>
-      <div style={S.modal} role="dialog" aria-modal="true" aria-label="New Task">
+    <div style={{ ...S.backdrop, ...(isMobile ? { padding: 0 } : {}) }} onClick={handleBackdropClick}>
+      <div style={{ ...S.modal, ...(isMobile ? { maxWidth: "100%", maxHeight: "100%", height: "100%", borderRadius: 0 } : {}) }} role="dialog" aria-modal="true" aria-label="New Task">
         {/* header */}
         <div style={S.header}>
           <div style={S.headerLeft}>
@@ -350,7 +362,7 @@ export default function TaskForm({ weekNumber, phase, currentUser, onClose, onTa
         </div>
 
         {/* body */}
-        <form onSubmit={handleSubmit} noValidate>
+        <form onSubmit={handleSubmit} noValidate style={{ display: "flex", flexDirection: "column", flex: 1, overflow: "hidden" }}>
           <div style={S.body}>
             {/* title */}
             <div style={S.formGroup}>
@@ -402,6 +414,25 @@ export default function TaskForm({ weekNumber, phase, currentUser, onClose, onTa
                   </span>
                 )}
               </label>
+              {!usersLoading && !usersError && users.length > 0 && (
+                <input
+                  type="text"
+                  placeholder="Search by name or email..."
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "6px 10px",
+                    border: "1px solid #E2E8F0",
+                    borderRadius: 6,
+                    fontSize: 13,
+                    marginBottom: 8,
+                    outline: "none",
+                    boxSizing: "border-box",
+                    fontFamily: "inherit",
+                  }}
+                />
+              )}
               <div style={S.assigneeList}>
                 {usersLoading ? (
                   <div style={S.spinnerWrap}>
@@ -412,14 +443,14 @@ export default function TaskForm({ weekNumber, phase, currentUser, onClose, onTa
                 ) : users.length === 0 ? (
                   <div style={S.spinnerWrap}>No active users found.</div>
                 ) : (
-                  users.map((user, idx) => {
+                  filteredUsers.map((user, idx) => {
                     const checked = selectedIds.has(user.id);
                     return (
                       <label
                         key={user.id}
                         style={{
                           ...S.assigneeItem,
-                          ...(idx === users.length - 1 ? { borderBottom: "none" } : {}),
+                          ...(idx === filteredUsers.length - 1 ? { borderBottom: "none" } : {}),
                           background: checked ? "#EFF6FF" : "transparent",
                         }}
                       >

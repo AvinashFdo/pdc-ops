@@ -1,8 +1,10 @@
 import { useMsal } from '@azure/msal-react'
 import { loginRequest } from '../auth/authConfig'
+import { useIsMobile } from '../hooks/useIsMobile'
 
 export default function LoginPage() {
   const { instance } = useMsal()
+  const isMobile = useIsMobile()
 
   const handleLogin = () => {
     instance.loginRedirect(loginRequest).catch(console.error)
@@ -14,9 +16,13 @@ export default function LoginPage() {
       justifyContent: 'center', height: '100vh', background: '#F1F5F9'
     }}>
       <div style={{
-        background: 'white', borderRadius: 12, padding: '48px 40px',
-        boxShadow: '0 4px 24px rgba(0,0,0,0.08)', textAlign: 'center',
-        maxWidth: 400, width: '90%'
+        background: 'white',
+        borderRadius: isMobile ? 0 : 12,
+        padding: isMobile ? '32px 24px' : '48px 40px',
+        boxShadow: isMobile ? 'none' : '0 4px 24px rgba(0,0,0,0.08)',
+        textAlign: 'center',
+        width: isMobile ? '100%' : '90%',
+        maxWidth: isMobile ? 'none' : 400,
       }}>
         {/* Logo */}
         <img src="/favicon.png" alt="Logo" style={{ height: 56, marginBottom: 20 }} />
