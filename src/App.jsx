@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useMsal, useIsAuthenticated } from '@azure/msal-react'
 import { InteractionStatus } from '@azure/msal-browser'
 import axios from 'axios'
@@ -20,6 +20,7 @@ export default function App() {
     window.location.pathname === '/users' ? 'users' : 'manual'
   )
   const [printView, setPrintView] = useState(window.location.pathname === '/print')
+  const blockBackRef = useRef(null)
 
   // handle MSAL redirect on first load
   useEffect(() => {
@@ -45,8 +46,12 @@ export default function App() {
         const match = data.find(
           u => u.email.toLowerCase() === email.toLowerCase() && u.active
         )
-        if (match) setAppUser(match)
-        else setAccessDenied(true)
+        if (match) {
+          setAppUser(match)
+          window.history.replaceState(null, '', '/')
+          window.history.pushState(null, '', '/')
+          window.history.replaceState(null, '', '/')
+        } else setAccessDenied(true)
       } catch (err) {
         console.error('Failed to fetch users:', err)
         setAccessDenied(true)
@@ -59,12 +64,19 @@ export default function App() {
   }, [isAuthenticated, accounts, instance])
 
   const handleSignOut = () => {
+    if (blockBackRef.current) {
+      window.removeEventListener('popstate', blockBackRef.current)
+      blockBackRef.current = null
+    }
+    window.history.replaceState(null, '', '/')
     instance.clearCache()
     window.location.href = window.location.origin
   }
 
   useEffect(() => {
+    if (!appUser) return
     const handler = (e) => {
+      window.history.pushState(null, '', '/')
       if (e.state?.view === 'print') {
         setPrintView(true)
       } else {
@@ -72,9 +84,13 @@ export default function App() {
         setCurrentView(e.state?.view || 'manual')
       }
     }
+    blockBackRef.current = handler
     window.addEventListener('popstate', handler)
-    return () => window.removeEventListener('popstate', handler)
-  }, [])
+    return () => {
+      window.removeEventListener('popstate', handler)
+      blockBackRef.current = null
+    }
+  }, [appUser])
 
   function handleNav(view) {
     const path = view === 'users' ? '/users' : '/'

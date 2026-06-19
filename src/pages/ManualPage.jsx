@@ -625,8 +625,11 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
   const [copyProgress, setCopyProgress] = useState(null);
   const [copySuccess, setCopySuccess]   = useState(false);
   const [showRecurringModal, setShowRecurringModal] = useState(false);
+  const [copyTarget, setCopyTarget]               = useState(null);
+  const [showCopyDropdown, setShowCopyDropdown]   = useState(false);
 
   const isMountRef = useRef(true);
+  const copyDropdownRef = useRef(null);
   const canEdit = currentUser?.role === "Admin" && editMode;
 
   // fetch active users for the person filter dropdown (admin only, mount-once)
@@ -650,6 +653,18 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
   useEffect(() => {
     localStorage.setItem("pdc-current-week", selectedWeek);
   }, [selectedWeek]);
+
+  // close copy dropdown on outside click
+  useEffect(() => {
+    if (!showCopyDropdown) return;
+    function handleClickOutside(e) {
+      if (copyDropdownRef.current && !copyDropdownRef.current.contains(e.target)) {
+        setShowCopyDropdown(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showCopyDropdown]);
 
   // fetch tasks when week changes (mount is handled by the init effect below)
   useEffect(() => {
@@ -800,7 +815,7 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
     setSelectedTask(prev => prev?.id === taskId ? { ...prev, status: newStatus } : prev);
   }
 
-  async function handleCopyToSem23() {
+  async function handleCopyToSem23(target) {
     setShowCopyConfirm(false);
     setCopySuccess(false);
     const dotUpdates = {};
@@ -814,24 +829,28 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
         await Promise.all(batchWeeks.map(async (w) => {
           const { data: sem1Tasks } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: w } });
           for (const task of (Array.isArray(sem1Tasks) ? sem1Tasks : [])) {
-            await Promise.all([
-              axios.post(`${API_URL}/tasks`, {
+            const posts = [];
+            if (target === "S2" || target === "S2S3") {
+              posts.push(axios.post(`${API_URL}/tasks`, {
                 weekNumber: w + 17, phase: task.phase,
                 title: task.title, description: task.description,
                 assignees: [], dueDate: "", status: "Not Started",
                 createdBy: currentUser, silent: true,
-              }),
-              axios.post(`${API_URL}/tasks`, {
+              }));
+              if (!dotUpdates[w + 17]) dotUpdates[w + 17] = {};
+              dotUpdates[w + 17][task.phase] = true;
+            }
+            if (target === "S3" || target === "S2S3") {
+              posts.push(axios.post(`${API_URL}/tasks`, {
                 weekNumber: w + 34, phase: task.phase,
                 title: task.title, description: task.description,
                 assignees: [], dueDate: "", status: "Not Started",
                 createdBy: currentUser, silent: true,
-              }),
-            ]);
-            if (!dotUpdates[w + 17]) dotUpdates[w + 17] = {};
-            dotUpdates[w + 17][task.phase] = true;
-            if (!dotUpdates[w + 34]) dotUpdates[w + 34] = {};
-            dotUpdates[w + 34][task.phase] = true;
+              }));
+              if (!dotUpdates[w + 34]) dotUpdates[w + 34] = {};
+              dotUpdates[w + 34][task.phase] = true;
+            }
+            await Promise.all(posts);
           }
         }));
       }
@@ -1111,21 +1130,50 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
                 ✅ Copy complete!
               </span>
             ) : (
-              <button
-                onClick={() => setShowCopyConfirm(true)}
-                style={{
-                  background: "#1E293B", color: "white", borderRadius: 6,
-                  padding: "6px 13px", fontSize: 12, fontWeight: 600,
-                  border: "none", cursor: "pointer", fontFamily: "inherit",
-                  display: "flex", alignItems: "center", gap: 5,
-                }}
-              >
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-                </svg>
-                Copy Sem 1 → 2 &amp; 3
-              </button>
+              <div ref={copyDropdownRef} style={{ position: "relative" }}>
+                <button
+                  onClick={() => setShowCopyDropdown(v => !v)}
+                  style={{
+                    background: "#1E293B", color: "white", borderRadius: 6,
+                    padding: "6px 13px", fontSize: 12, fontWeight: 600,
+                    border: "none", cursor: "pointer", fontFamily: "inherit",
+                    display: "flex", alignItems: "center", gap: 5,
+                  }}
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                  </svg>
+                  Copy Semester 1
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <polyline points="6 9 12 15 18 9"/>
+                  </svg>
+                </button>
+                {showCopyDropdown && (
+                  <div style={{
+                    position: "absolute", top: "calc(100% + 4px)", left: 0, zIndex: 100,
+                    background: "white", border: "1px solid #E2E8F0", borderRadius: 8,
+                    boxShadow: "0 4px 12px rgba(0,0,0,0.1)", minWidth: "190px",
+                    overflow: "hidden",
+                  }}>
+                    {[
+                      { label: "Copy Sem 1 → Sem 2",     target: "S2"   },
+                      { label: "Copy Sem 1 → Sem 3",     target: "S3"   },
+                      { label: "Copy Sem 1 → Sem 2 & 3", target: "S2S3" },
+                    ].map(opt => (
+                      <div
+                        key={opt.target}
+                        onClick={() => { setCopyTarget(opt.target); setShowCopyDropdown(false); setShowCopyConfirm(true); }}
+                        style={{ padding: "10px 16px", fontSize: 13, color: "#1E293B", cursor: "pointer" }}
+                        onMouseEnter={e => e.currentTarget.style.background = "#F1F5F9"}
+                        onMouseLeave={e => e.currentTarget.style.background = "white"}
+                      >
+                        {opt.label}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
             <button
               onClick={onTogglePrintView}
@@ -1307,14 +1355,22 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
         />
       )}
 
-      {/* copy sem 1 → 2 & 3 confirm modal */}
+      {/* copy semester confirm modal */}
       {showCopyConfirm && (
         <ConfirmModal
-          title="Copy Semester 1 to Semesters 2 & 3"
-          message="This will copy all task titles and descriptions from Semester 1 into matching weeks of Semesters 2 and 3. Due dates and assignees will not be copied. Existing tasks in Semesters 2 & 3 will not be affected."
+          title={
+            copyTarget === "S2" ? "Copy Semester 1 to Semester 2" :
+            copyTarget === "S3" ? "Copy Semester 1 to Semester 3" :
+            "Copy Semester 1 to Semesters 2 & 3"
+          }
+          message={`This will copy all task titles and descriptions from Semester 1 into matching weeks of ${
+            copyTarget === "S2" ? "Semester 2" :
+            copyTarget === "S3" ? "Semester 3" :
+            "Semesters 2 and 3"
+          }. Due dates and assignees will not be copied. Existing tasks in the target semester${copyTarget === "S2S3" ? "s" : ""} will not be affected.`}
           confirmLabel="Copy"
           confirmColor="#0C4A6E"
-          onConfirm={handleCopyToSem23}
+          onConfirm={() => handleCopyToSem23(copyTarget)}
           onClose={() => setShowCopyConfirm(false)}
         />
       )}

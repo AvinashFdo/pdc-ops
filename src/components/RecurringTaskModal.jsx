@@ -15,10 +15,10 @@ const SEM_LABELS  = ["Semester 1", "Semester 2", "Semester 3"];
 export default function RecurringTaskModal({ currentUser, onClose, onComplete }) {
   const [title, setTitle]             = useState("");
   const [description, setDescription] = useState("");
-  const [phase, setPhase]             = useState("D");
+  const [phases, setPhases]           = useState({ P: false, D: false, C: false });
   const [fromWeek, setFromWeek]       = useState(1);
   const [toWeek, setToWeek]           = useState(17);
-  const [semesters, setSemesters]     = useState([true, true, true]);
+  const [semesters, setSemesters]     = useState([false, false, false]);
   const [errors, setErrors]           = useState({});
   const [creating, setCreating]       = useState(false);
   const [progress, setProgress]       = useState(null); // { done, total }
@@ -26,9 +26,10 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
 
   const isMobile = useIsMobile();
 
-  const selectedSemCount = semesters.filter(Boolean).length;
-  const weekCount        = fromWeek <= toWeek ? toWeek - fromWeek + 1 : 0;
-  const totalTasks       = weekCount * selectedSemCount;
+  const selectedSemCount   = semesters.filter(Boolean).length;
+  const selectedPhaseCount = Object.values(phases).filter(Boolean).length;
+  const weekCount          = fromWeek <= toWeek ? toWeek - fromWeek + 1 : 0;
+  const totalTasks         = weekCount * selectedSemCount * selectedPhaseCount;
 
   function toggleSemester(idx) {
     setSemesters(prev => {
@@ -41,9 +42,10 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
 
   function validate() {
     const e = {};
-    if (!title.trim())               e.title      = "Title is required.";
-    if (fromWeek > toWeek)           e.weekRange  = "From Week must be ≤ To Week.";
-    if (!semesters.some(Boolean))    e.semesters  = "Select at least one semester.";
+    if (!title.trim())                          e.title    = "Title is required.";
+    if (fromWeek > toWeek)                      e.weekRange = "From Week must be ≤ To Week.";
+    if (!semesters.some(Boolean))               e.semesters = "Select at least one semester.";
+    if (!Object.values(phases).some(Boolean))   e.phases    = "Select at least one phase.";
     return e;
   }
 
@@ -57,10 +59,13 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
 
     // Build flat list of all tasks to POST
     const tasks = [];
-    for (let si = 0; si < 3; si++) {
-      if (!semesters[si]) continue;
-      for (let w = fromWeek; w <= toWeek; w++) {
-        tasks.push({ weekNumber: w + SEM_OFFSETS[si] });
+    const selectedPhases = PHASES.filter(p => phases[p.key]);
+    for (const p of selectedPhases) {
+      for (let si = 0; si < 3; si++) {
+        if (!semesters[si]) continue;
+        for (let w = fromWeek; w <= toWeek; w++) {
+          tasks.push({ weekNumber: w + SEM_OFFSETS[si], phase: p.key });
+        }
       }
     }
 
@@ -77,7 +82,7 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
           tasks.slice(i, i + BATCH).map(t =>
             axios.post(`${API_URL}/tasks`, {
               weekNumber:  t.weekNumber,
-              phase,
+              phase:       t.phase,
               title:       title.trim(),
               description: description.trim(),
               assignees:   [],
@@ -207,12 +212,15 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
               <label style={{ fontSize: "0.78rem", fontWeight: 600, color: "#475569" }}>Phase</label>
               <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                 {PHASES.map(p => {
-                  const selected = phase === p.key;
+                  const selected = phases[p.key];
                   return (
                     <button
                       key={p.key}
                       type="button"
-                      onClick={() => setPhase(p.key)}
+                      onClick={() => {
+                        setPhases(prev => ({ ...prev, [p.key]: !prev[p.key] }));
+                        setErrors(e => ({ ...e, phases: undefined }));
+                      }}
                       style={{
                         padding: "0.4rem 1rem",
                         borderRadius: "9999px",
@@ -228,6 +236,9 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
                   );
                 })}
               </div>
+              {errors.phases && (
+                <span style={{ fontSize: "0.78rem", color: "#DC2626" }}>{errors.phases}</span>
+              )}
             </div>
 
             {/* week range */}
@@ -316,7 +327,7 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
                 📋 {totalTasks} task{totalTasks !== 1 ? "s" : ""} will be created
               </div>
               <div style={{ fontSize: "0.8rem", color: "#64748B", marginTop: "0.3rem" }}>
-                Weeks {fromWeek} to {toWeek} · {selectedSemCount} semester{selectedSemCount !== 1 ? "s" : ""} selected
+                {weekCount} week{weekCount !== 1 ? "s" : ""} · {selectedSemCount} semester{selectedSemCount !== 1 ? "s" : ""} · {selectedPhaseCount} phase{selectedPhaseCount !== 1 ? "s" : ""}
               </div>
             </div>
 
