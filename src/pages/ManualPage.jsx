@@ -5,6 +5,7 @@ import TaskForm from "../components/TaskForm";
 import TaskEditForm from "../components/TaskEditForm";
 import TaskDetailModal from "../components/TaskDetailModal";
 import ConfirmModal from "../components/ConfirmModal";
+import RecurringTaskModal from "../components/RecurringTaskModal";
 import { useIsMobile } from "../hooks/useIsMobile";
 
 // ── constants ──────────────────────────────────────────────────────────────────
@@ -620,6 +621,10 @@ export default function ManualPage({ currentUser }) {
   const [allUsers, setAllUsers]         = useState([]);
   const [editMode, setEditMode]         = useState(true);
   const [selectedTask, setSelectedTask] = useState(null);
+  const [showCopyConfirm, setShowCopyConfirm] = useState(false);
+  const [copyProgress, setCopyProgress] = useState(null);
+  const [copySuccess, setCopySuccess]   = useState(false);
+  const [showRecurringModal, setShowRecurringModal] = useState(false);
 
   const isMountRef = useRef(true);
   const canEdit = currentUser?.role === "Admin" && editMode;
@@ -793,6 +798,77 @@ export default function ManualPage({ currentUser }) {
       return updated;
     });
     setSelectedTask(prev => prev?.id === taskId ? { ...prev, status: newStatus } : prev);
+  }
+
+  async function handleCopyToSem23() {
+    setShowCopyConfirm(false);
+    setCopySuccess(false);
+    const dotUpdates = {};
+    try {
+      for (let batchStart = 1; batchStart <= 17; batchStart += 3) {
+        const batchWeeks = [];
+        for (let w = batchStart; w <= Math.min(batchStart + 2, 17); w++) {
+          batchWeeks.push(w);
+        }
+        setCopyProgress({ week: batchStart });
+        await Promise.all(batchWeeks.map(async (w) => {
+          const { data: sem1Tasks } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: w } });
+          for (const task of (Array.isArray(sem1Tasks) ? sem1Tasks : [])) {
+            await Promise.all([
+              axios.post(`${API_URL}/tasks`, {
+                weekNumber: w + 17, phase: task.phase,
+                title: task.title, description: task.description,
+                assignees: [], dueDate: "", status: "Not Started",
+                createdBy: currentUser, silent: true,
+              }),
+              axios.post(`${API_URL}/tasks`, {
+                weekNumber: w + 34, phase: task.phase,
+                title: task.title, description: task.description,
+                assignees: [], dueDate: "", status: "Not Started",
+                createdBy: currentUser, silent: true,
+              }),
+            ]);
+            if (!dotUpdates[w + 17]) dotUpdates[w + 17] = {};
+            dotUpdates[w + 17][task.phase] = true;
+            if (!dotUpdates[w + 34]) dotUpdates[w + 34] = {};
+            dotUpdates[w + 34][task.phase] = true;
+          }
+        }));
+      }
+      setCopyProgress(null);
+      setCopySuccess(true);
+      setWeekDotData(prev => ({ ...prev, ...dotUpdates }));
+      fetchTasks(selectedWeek);
+    } catch (err) {
+      console.error("Copy failed:", err);
+      setCopyProgress(null);
+    }
+  }
+
+  async function handleRecurringComplete(affectedWeeks) {
+    fetchTasks(selectedWeek);
+    const BATCH = 5;
+    for (let i = 0; i < affectedWeeks.length; i += BATCH) {
+      await Promise.all(
+        affectedWeeks.slice(i, i + BATCH).map(async w => {
+          if (w === selectedWeek) return; // already refreshed by fetchTasks
+          try {
+            const { data } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: w } });
+            const arr = Array.isArray(data) ? data : [];
+            setWeekDotData(prev => ({
+              ...prev,
+              [w]: {
+                P: arr.some(t => t.phase === "P"),
+                D: arr.some(t => t.phase === "D"),
+                C: arr.some(t => t.phase === "C"),
+              },
+            }));
+          } catch {
+            // skip weeks that fail silently
+          }
+        })
+      );
+    }
   }
 
   function applyFilters(taskList) {
@@ -1009,6 +1085,36 @@ export default function ManualPage({ currentUser }) {
                 Clear filters
               </button>
             )}
+            <button
+              onClick={() => setShowRecurringModal(true)}
+              style={{
+                background: "#1E293B", color: "white", borderRadius: 6,
+                padding: "6px 13px", fontSize: 12, fontWeight: 600,
+                border: "none", cursor: "pointer", fontFamily: "inherit",
+              }}
+            >
+              🔁 Recurring Tasks
+            </button>
+            {copyProgress ? (
+              <span style={{ fontSize: "12px", color: "#475569", fontWeight: 500 }}>
+                Copying… week {copyProgress.week} of 17
+              </span>
+            ) : copySuccess ? (
+              <span style={{ fontSize: "12px", color: "#059669", fontWeight: 600 }}>
+                ✅ Copy complete!
+              </span>
+            ) : (
+              <button
+                onClick={() => setShowCopyConfirm(true)}
+                style={{
+                  background: "#1E293B", color: "white", borderRadius: 6,
+                  padding: "6px 13px", fontSize: 12, fontWeight: 600,
+                  border: "none", cursor: "pointer", fontFamily: "inherit",
+                }}
+              >
+                Copy Sem 1 → 2 &amp; 3
+              </button>
+            )}
             <div
               onClick={() => setEditMode(v => !v)}
               style={{ marginLeft: isMobile ? 0 : "auto", display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}
@@ -1170,6 +1276,27 @@ export default function ManualPage({ currentUser }) {
           confirmColor="#DC2626"
           onConfirm={confirmTaskDelete}
           onClose={() => setConfirmModal(null)}
+        />
+      )}
+
+      {/* copy sem 1 → 2 & 3 confirm modal */}
+      {showCopyConfirm && (
+        <ConfirmModal
+          title="Copy Semester 1 to Semesters 2 & 3"
+          message="This will copy all task titles and descriptions from Semester 1 into matching weeks of Semesters 2 and 3. Due dates and assignees will not be copied. Existing tasks in Semesters 2 & 3 will not be affected."
+          confirmLabel="Copy"
+          confirmColor="#0C4A6E"
+          onConfirm={handleCopyToSem23}
+          onClose={() => setShowCopyConfirm(false)}
+        />
+      )}
+
+      {/* recurring tasks modal */}
+      {showRecurringModal && (
+        <RecurringTaskModal
+          currentUser={currentUser}
+          onClose={() => setShowRecurringModal(false)}
+          onComplete={handleRecurringComplete}
         />
       )}
     </div>

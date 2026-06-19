@@ -144,9 +144,15 @@ function buildAssignmentEmailHtml(task, assigneeName) {
                 </td>
               </tr>
             </table>
-            <p style="margin:0;font-size:14px;color:#64748B;line-height:1.6;">
-              Please log in to the PDC Operations Manual to view the full details and update the task status when you begin work.
-            </p>
+            <div style="text-align: center; margin: 24px 0;">
+              <a href="https://pdc.avimax.xyz.lk"
+                 style="background: #0C4A6E; color: white; padding: 12px 28px;
+                        border-radius: 6px; text-decoration: none;
+                        font-weight: 600; font-size: 14px;
+                        display: inline-block;">
+                Open PDC Manual
+              </a>
+            </div>
           </td>
         </tr>
         <tr>
@@ -219,9 +225,15 @@ function buildReminderEmailHtml(task, assigneeName, type) {
                 </td>
               </tr>
             </table>
-            <p style="margin:0;font-size:14px;color:#64748B;line-height:1.6;">
-              Please log in to the PDC Operations Manual to update the task status.
-            </p>
+            <div style="text-align: center; margin: 24px 0;">
+              <a href="https://pdc.avimax.xyz.lk"
+                 style="background: #0C4A6E; color: white; padding: 12px 28px;
+                        border-radius: 6px; text-decoration: none;
+                        font-weight: 600; font-size: 14px;
+                        display: inline-block;">
+                Open PDC Manual
+              </a>
+            </div>
           </td>
         </tr>
         <tr>
@@ -337,7 +349,7 @@ async function getTask(id) {
 }
 
 async function createTask(body) {
-  const { weekNumber, phase, title, description, dueDate, assignees, createdBy } =
+  const { weekNumber, phase, title, description, dueDate, assignees, createdBy, silent } =
     JSON.parse(body ?? "{}");
 
   if (!weekNumber || !phase || !title || !createdBy) {
@@ -360,15 +372,17 @@ async function createTask(body) {
   await db.send(new PutCommand({ TableName: TASKS_TABLE, Item: item }));
 
   // Send assignment emails — failures are logged but never block the response
-  for (const assignee of (item.assignees ?? [])) {
-    try {
-      await sendEmail(
-        [{ name: assignee.name, email: assignee.email }],
-        `New Task Assigned: ${item.title}`,
-        buildAssignmentEmailHtml(item, assignee.name)
-      );
-    } catch (err) {
-      console.error(`Assignment email failed for ${assignee.email}:`, err);
+  if (!silent) {
+    for (const assignee of (item.assignees ?? [])) {
+      try {
+        await sendEmail(
+          [{ name: assignee.name, email: assignee.email }],
+          `New Task Assigned: ${item.title}`,
+          buildAssignmentEmailHtml(item, assignee.name)
+        );
+      } catch (err) {
+        console.error(`Assignment email failed for ${assignee.email}:`, err);
+      }
     }
   }
 
@@ -384,6 +398,16 @@ async function updateTask(id, body) {
 
   if (Object.keys(updates).length === 0) {
     return response(400, { error: "No updatable fields provided" });
+  }
+
+  // Fetch existing task before updating so we can detect newly added assignees
+  const existing = await db.send(new GetCommand({ TableName: TASKS_TABLE, Key: { id } }));
+  const existingTask = existing.Item;
+
+  let newAssignees = [];
+  if (existingTask && "assignees" in fields) {
+    const existingIds = new Set((existingTask.assignees || []).map(a => a.id));
+    newAssignees = (fields.assignees || []).filter(a => !existingIds.has(a.id));
   }
 
   const expressions = Object.keys(updates).map((k, i) => `#f${i} = :v${i}`);
@@ -404,6 +428,22 @@ async function updateTask(id, body) {
       ReturnValues: "ALL_NEW",
     })
   );
+
+  // Send assignment emails to newly added assignees — failures never block the response
+  if (newAssignees.length > 0) {
+    const updatedTask = { ...existingTask, ...updates };
+    for (const assignee of newAssignees) {
+      try {
+        await sendEmail(
+          [{ name: assignee.name, email: assignee.email }],
+          `New Task Assigned: ${updatedTask.title}`,
+          buildAssignmentEmailHtml(updatedTask, assignee.name)
+        );
+      } catch (err) {
+        console.error(`Assignment email failed for ${assignee.email}:`, err);
+      }
+    }
+  }
 
   return response(200, result.Attributes);
 }
