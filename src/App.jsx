@@ -247,8 +247,8 @@ function NavBar({ user, currentView, onNav, onSignOut }) {
             PDC Operations Manual
           </div>
           {!isMobile && (
-            <div style={{ fontSize: '0.58rem', color: '#64748B', letterSpacing: '0.1em', fontWeight: 600 }}>
-              PREPARE · DELIVER · CLOSE
+            <div style={{ fontSize: '0.58rem', color: '#64748B', letterSpacing: '0.2em', fontWeight: 600 }}>
+              PLAN · DELIVER · CLOSE
             </div>
           )}
         </div>

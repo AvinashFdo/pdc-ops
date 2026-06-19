@@ -328,7 +328,7 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
                 Title<span style={S.required}>*</span>
               </label>
               <input
-                style={{ ...S.input, ...(errors.title ? S.inputError : {}) }}
+                style={{ ...S.input, ...(errors.title ? S.inputError : {}), ...(isMobile ? { fontSize: "16px" } : {}) }}
                 placeholder="Task title"
                 value={title}
                 onChange={e => { setTitle(e.target.value); setErrors(prev => ({ ...prev, title: undefined })); }}
@@ -341,7 +341,7 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
             <div style={S.formGroup}>
               <label style={S.label}>Description</label>
               <textarea
-                style={S.textarea}
+                style={{ ...S.textarea, ...(isMobile ? { fontSize: "16px" } : {}) }}
                 placeholder="Optional - add context or instructions"
                 value={description}
                 onChange={e => setDescription(e.target.value)}
@@ -355,7 +355,7 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
               </label>
               <input
                 type="date"
-                style={{ ...S.input, ...(errors.dueDate ? S.inputError : {}) }}
+                style={{ ...S.input, ...(errors.dueDate ? S.inputError : {}), ...(isMobile ? { fontSize: "16px" } : {}) }}
                 value={dueDate}
                 onChange={e => { setDueDate(e.target.value); setErrors(prev => ({ ...prev, dueDate: undefined })); }}
               />
@@ -383,7 +383,7 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
                     padding: "6px 10px",
                     border: "1px solid #E2E8F0",
                     borderRadius: 6,
-                    fontSize: 13,
+                    fontSize: isMobile ? "16px" : 13,
                     marginBottom: 8,
                     outline: "none",
                     boxSizing: "border-box",

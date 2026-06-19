@@ -1222,22 +1222,24 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
             gap: "12px",
             flexShrink: 0,
           }}>
-            <button
+            <div
+              style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}
               onClick={() => setMyTasksOnly(v => !v)}
-              style={{
-                padding: "0.35rem 0.875rem",
-                background: myTasksOnly ? "#1D4ED8" : "#fff",
-                color: myTasksOnly ? "#fff" : "#1E293B",
-                border: `1px solid ${myTasksOnly ? "#1D4ED8" : "#E2E8F0"}`,
-                borderRadius: "0.4rem",
-                fontSize: "0.8rem",
-                fontWeight: 500,
-                cursor: "pointer",
-                fontFamily: "inherit",
-              }}
             >
-              My Tasks Only
-            </button>
+              <span style={{ fontSize: "12px", fontWeight: 600, color: "#475569" }}>My Tasks Only</span>
+              <div style={{
+                width: "36px", height: "20px", borderRadius: "10px",
+                background: myTasksOnly ? "#1D4ED8" : "#CBD5E1",
+                position: "relative", transition: "background 0.2s", cursor: "pointer",
+              }}>
+                <div style={{
+                  position: "absolute", top: "2px",
+                  left: myTasksOnly ? "18px" : "2px",
+                  width: "16px", height: "16px", borderRadius: "50%",
+                  background: "#fff", transition: "left 0.2s",
+                }} />
+              </div>
+            </div>
           </div>
         )}
 

@@ -349,8 +349,8 @@ export default function UsersPage() {
     }
   }
 
-  const activeUsers   = users.filter(u => u.active);
-  const inactiveUsers = users.filter(u => !u.active);
+  const activeUsers   = [...users.filter(u => u.active)].sort((a, b) => a.name.localeCompare(b.name));
+  const inactiveUsers = [...users.filter(u => !u.active)].sort((a, b) => a.name.localeCompare(b.name));
 
   // ── loading ──────────────────────────────────────────────────────────────────
   if (loading) {
@@ -440,13 +440,13 @@ export default function UsersPage() {
         <div style={S.cardHead}>
           <span style={S.cardTitle}>Add New User</span>
         </div>
-        <form onSubmit={handleAddUser} style={{ ...S.form, ...(isMobile ? { display: "flex", flexDirection: "column", gap: "1rem" } : {}) }}>
+        <form onSubmit={handleAddUser} style={{ ...S.form, ...(isMobile ? { display: "flex", flexDirection: "column", gap: "1rem", alignItems: "flex-start" } : {}) }}>
           {/* full name */}
           <div style={S.formGroup}>
-            <label style={S.label}>Full Name</label>
+            <label style={{ ...S.label, ...(isMobile ? { textAlign: "left" } : {}) }}>Full Name</label>
             <input
-              style={S.input}
-              placeholder="Jane Smith"
+              style={{ ...S.input, ...(isMobile ? { fontSize: "16px", textAlign: "left" } : {}) }}
+              placeholder="John Doe"
               value={form.name}
               onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
             />
@@ -454,23 +454,37 @@ export default function UsersPage() {
 
           {/* email */}
           <div style={S.formGroup}>
-            <label style={S.label}>Email</label>
-            <div style={{ display: "flex" }}>
-              <input
-                style={S.inputLeft}
-                placeholder="jane.smith"
-                value={form.emailUsername}
-                onChange={e => setForm(f => ({ ...f, emailUsername: e.target.value }))}
-              />
-              <span style={S.emailSuffix}>@nexteducationgroup.com</span>
-            </div>
+            <label style={{ ...S.label, ...(isMobile ? { textAlign: "left" } : {}) }}>Email</label>
+            {isMobile ? (
+              <>
+                <input
+                  style={{ ...S.input, fontSize: "16px", textAlign: "left" }}
+                  placeholder="johndoe"
+                  value={form.emailUsername}
+                  onChange={e => setForm(f => ({ ...f, emailUsername: e.target.value }))}
+                />
+                <span style={{ fontSize: "0.75rem", color: "#94A3B8", marginTop: "0.25rem", textAlign: "left" }}>
+                  @nexteducationgroup.com
+                </span>
+              </>
+            ) : (
+              <div style={{ display: "flex" }}>
+                <input
+                  style={S.inputLeft}
+                  placeholder="jane.smith"
+                  value={form.emailUsername}
+                  onChange={e => setForm(f => ({ ...f, emailUsername: e.target.value }))}
+                />
+                <span style={S.emailSuffix}>@nexteducationgroup.com</span>
+              </div>
+            )}
           </div>
 
           {/* role */}
           <div style={S.formGroup}>
-            <label style={S.label}>Role</label>
+            <label style={{ ...S.label, ...(isMobile ? { textAlign: "left" } : {}) }}>Role</label>
             <select
-              style={S.select}
+              style={{ ...S.select, ...(isMobile ? { fontSize: "16px", textAlign: "left" } : {}) }}
               value={form.role}
               onChange={e => setForm(f => ({ ...f, role: e.target.value }))}
             >
@@ -480,10 +494,10 @@ export default function UsersPage() {
           </div>
 
           {/* submit */}
-          <div style={{ display: "flex", alignItems: "flex-end" }}>
+          <div style={{ display: "flex", alignItems: "flex-end", ...(isMobile ? { width: "100%" } : {}) }}>
             <button
               type="submit"
-              style={{ ...S.addBtn, opacity: submitting ? 0.7 : 1, cursor: submitting ? "not-allowed" : "pointer" }}
+              style={{ ...S.addBtn, opacity: submitting ? 0.7 : 1, cursor: submitting ? "not-allowed" : "pointer", ...(isMobile ? { width: "100%" } : {}) }}
               disabled={submitting}
             >
               {submitting ? "Adding…" : "Add User"}
@@ -514,6 +528,7 @@ function UserRow({ user, isEditing, editForm, onEditFormChange, onEdit, onSave, 
   const rowStyle = {
     ...S.row,
     ...(user.active ? {} : { opacity: 0.55 }),
+    ...(isMobile ? { overflowX: "auto" } : {}),
   };
 
   return (
@@ -527,14 +542,14 @@ function UserRow({ user, isEditing, editForm, onEditFormChange, onEdit, onSave, 
         /* ── edit mode ── */
         <>
           <input
-            style={S.editInput}
+            style={{ ...S.editInput, ...(isMobile ? { fontSize: "16px" } : {}) }}
             value={editForm.name}
             onChange={e => onEditFormChange(f => ({ ...f, name: e.target.value }))}
             autoFocus
             onKeyDown={e => { if (e.key === "Enter") onSave(user); if (e.key === "Escape") onCancel(); }}
           />
           <select
-            style={S.editSelect}
+            style={{ ...S.editSelect, ...(isMobile ? { fontSize: "16px" } : {}) }}
             value={editForm.role}
             onChange={e => onEditFormChange(f => ({ ...f, role: e.target.value }))}
           >
@@ -551,8 +566,13 @@ function UserRow({ user, isEditing, editForm, onEditFormChange, onEdit, onSave, 
         /* ── display mode ── */
         <>
           <div style={S.userInfo}>
-            <div style={S.userName}>{user.name}</div>
-            {!isMobile && <div style={S.userEmail}>{user.email}</div>}
+            <div style={{
+              ...S.userName,
+              ...(isMobile ? { whiteSpace: "normal", overflow: "visible", textOverflow: "clip" } : {}),
+            }}>
+              {user.name}
+            </div>
+            <div style={S.userEmail}>{user.email}</div>
           </div>
           <span style={badge(user.role)}>{user.role}</span>
           <div style={S.actions}>

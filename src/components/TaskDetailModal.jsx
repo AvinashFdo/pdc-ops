@@ -233,7 +233,7 @@ export default function TaskDetailModal({ task, currentUser, onClose, onStatusCh
                 style={{
                   width: "100%", padding: "0.45rem 0.625rem",
                   border: "1px solid #CBD5E1", borderRadius: "0.5rem",
-                  fontSize: "0.875rem", color: "#1E293B",
+                  fontSize: isMobile ? "16px" : "0.875rem", color: "#1E293B",
                   background: "#fff",
                   cursor: updating ? "not-allowed" : "pointer",
                   fontFamily: "inherit", outline: "none",

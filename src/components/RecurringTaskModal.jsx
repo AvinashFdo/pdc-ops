@@ -179,7 +179,7 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
                   padding: "0.55rem 0.75rem",
                   border: `1px solid ${errors.title ? "#FCA5A5" : "#CBD5E1"}`,
                   background: errors.title ? "#FFF5F5" : "#fff",
-                  borderRadius: "0.5rem", fontSize: "0.875rem", color: "#1E293B",
+                  borderRadius: "0.5rem", fontSize: isMobile ? "16px" : "0.875rem", color: "#1E293B",
                   width: "100%", boxSizing: "border-box", outline: "none", fontFamily: "inherit",
                 }}
               />
@@ -200,7 +200,7 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
                 style={{
                   padding: "0.55rem 0.75rem",
                   border: "1px solid #CBD5E1", borderRadius: "0.5rem",
-                  fontSize: "0.875rem", color: "#1E293B", background: "#fff",
+                  fontSize: isMobile ? "16px" : "0.875rem", color: "#1E293B", background: "#fff",
                   width: "100%", boxSizing: "border-box", outline: "none",
                   resize: "vertical", minHeight: "80px", fontFamily: "inherit",
                 }}
@@ -260,7 +260,7 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
                       padding: "0.5rem 0.75rem",
                       border: `1px solid ${errors.weekRange ? "#FCA5A5" : "#CBD5E1"}`,
                       background: errors.weekRange ? "#FFF5F5" : "#fff",
-                      borderRadius: "0.5rem", fontSize: "0.875rem", color: "#1E293B",
+                      borderRadius: "0.5rem", fontSize: isMobile ? "16px" : "0.875rem", color: "#1E293B",
                       width: "100%", boxSizing: "border-box", outline: "none", fontFamily: "inherit",
                     }}
                   />
@@ -278,7 +278,7 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
                       padding: "0.5rem 0.75rem",
                       border: `1px solid ${errors.weekRange ? "#FCA5A5" : "#CBD5E1"}`,
                       background: errors.weekRange ? "#FFF5F5" : "#fff",
-                      borderRadius: "0.5rem", fontSize: "0.875rem", color: "#1E293B",
+                      borderRadius: "0.5rem", fontSize: isMobile ? "16px" : "0.875rem", color: "#1E293B",
                       width: "100%", boxSizing: "border-box", outline: "none", fontFamily: "inherit",
                     }}
                   />
