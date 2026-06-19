@@ -1044,171 +1044,201 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
             flexShrink: 0,
             width: "100%",
           }}>
-            <select
-              value={filterStatus}
-              onChange={e => setFilterStatus(e.target.value)}
-              style={{
-                padding: "0.35rem 0.625rem",
-                border: "1px solid #E2E8F0",
-                borderRadius: "0.4rem",
-                fontSize: "0.8rem",
-                color: "#1E293B",
-                background: "#fff",
-                cursor: "pointer",
-                fontFamily: "inherit",
-                outline: "none",
-                ...(isMobile ? { width: "100%" } : {}),
-              }}
-            >
-              <option value="All Statuses">All Statuses</option>
-              <option value="Not Started">Not Started</option>
-              <option value="In Progress">In Progress</option>
-              <option value="Completed">Completed</option>
-            </select>
-            <select
-              value={filterPerson}
-              onChange={e => setFilterPerson(e.target.value)}
-              style={{
-                padding: "0.35rem 0.625rem",
-                border: "1px solid #E2E8F0",
-                borderRadius: "0.4rem",
-                fontSize: "0.8rem",
-                color: "#1E293B",
-                background: "#fff",
-                cursor: "pointer",
-                fontFamily: "inherit",
-                outline: "none",
-                ...(isMobile ? { width: "100%" } : {}),
-              }}
-            >
-              <option value="">All People</option>
-              {allUsers.map(u => (
-                <option key={u.id} value={u.name}>{u.name}</option>
-              ))}
-            </select>
-            {hasAdminFilter && (
-              <button
-                onClick={() => { setFilterStatus("All Statuses"); setFilterPerson(""); }}
+
+            {/* Row 1: Status + People filters */}
+            <div style={isMobile ? { display: "flex", gap: "8px" } : { display: "contents" }}>
+              <select
+                value={filterStatus}
+                onChange={e => setFilterStatus(e.target.value)}
                 style={{
-                  padding: "0.35rem 0.75rem",
-                  background: "#F1F5F9",
+                  padding: "0.35rem 0.625rem",
                   border: "1px solid #E2E8F0",
                   borderRadius: "0.4rem",
                   fontSize: "0.8rem",
-                  fontWeight: 500,
-                  color: "#475569",
+                  color: "#1E293B",
+                  background: "#fff",
                   cursor: "pointer",
                   fontFamily: "inherit",
+                  outline: "none",
+                  ...(isMobile ? { flex: 1, width: "100%" } : {}),
                 }}
               >
-                Clear filters
-              </button>
-            )}
-            <button
-              onClick={() => setShowRecurringModal(true)}
-              style={{
-                background: "#1E293B", color: "white", borderRadius: 6,
-                padding: "6px 13px", fontSize: 12, fontWeight: 600,
-                border: "none", cursor: "pointer", fontFamily: "inherit",
-                display: "flex", alignItems: "center", gap: "6px",
-              }}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <polyline points="17 1 21 5 17 9"/>
-                <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
-                <polyline points="7 23 3 19 7 15"/>
-                <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
-              </svg>
-              Recurring Tasks
-            </button>
-            {copyProgress ? (
-              <span style={{ fontSize: "12px", color: "#475569", fontWeight: 500 }}>
-                Copying… week {copyProgress.week} of 17
-              </span>
-            ) : copySuccess ? (
-              <span style={{ fontSize: "12px", color: "#059669", fontWeight: 600 }}>
-                ✅ Copy complete!
-              </span>
-            ) : (
-              <div ref={copyDropdownRef} style={{ position: "relative" }}>
+                <option value="All Statuses">All Statuses</option>
+                <option value="Not Started">Not Started</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Completed">Completed</option>
+              </select>
+              <select
+                value={filterPerson}
+                onChange={e => setFilterPerson(e.target.value)}
+                style={{
+                  padding: "0.35rem 0.625rem",
+                  border: "1px solid #E2E8F0",
+                  borderRadius: "0.4rem",
+                  fontSize: "0.8rem",
+                  color: "#1E293B",
+                  background: "#fff",
+                  cursor: "pointer",
+                  fontFamily: "inherit",
+                  outline: "none",
+                  ...(isMobile ? { flex: 1, width: "100%" } : {}),
+                }}
+              >
+                <option value="">All People</option>
+                {allUsers.map(u => (
+                  <option key={u.id} value={u.name}>{u.name}</option>
+                ))}
+              </select>
+              {hasAdminFilter && (
                 <button
-                  onClick={() => setShowCopyDropdown(v => !v)}
+                  onClick={() => { setFilterStatus("All Statuses"); setFilterPerson(""); }}
                   style={{
-                    background: "#1E293B", color: "white", borderRadius: 6,
-                    padding: "6px 13px", fontSize: 12, fontWeight: 600,
-                    border: "none", cursor: "pointer", fontFamily: "inherit",
-                    display: "flex", alignItems: "center", gap: 5,
+                    padding: "0.35rem 0.75rem",
+                    background: "#F1F5F9",
+                    border: "1px solid #E2E8F0",
+                    borderRadius: "0.4rem",
+                    fontSize: "0.8rem",
+                    fontWeight: 500,
+                    color: "#475569",
+                    cursor: "pointer",
+                    fontFamily: "inherit",
+                    ...(isMobile ? { fontSize: "11px", padding: "6px 8px", whiteSpace: "nowrap" } : {}),
                   }}
                 >
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
-                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
-                  </svg>
-                  Copy Semester 1
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <polyline points="6 9 12 15 18 9"/>
-                  </svg>
+                  Clear filters
                 </button>
-                {showCopyDropdown && (
-                  <div style={{
-                    position: "absolute", top: "calc(100% + 4px)", left: 0, zIndex: 100,
-                    background: "white", border: "1px solid #E2E8F0", borderRadius: 8,
-                    boxShadow: "0 4px 12px rgba(0,0,0,0.1)", minWidth: "190px",
-                    overflow: "hidden",
-                  }}>
-                    {[
-                      { label: "Copy Sem 1 → Sem 2",     target: "S2"   },
-                      { label: "Copy Sem 1 → Sem 3",     target: "S3"   },
-                      { label: "Copy Sem 1 → Sem 2 & 3", target: "S2S3" },
-                    ].map(opt => (
-                      <div
-                        key={opt.target}
-                        onClick={() => { setCopyTarget(opt.target); setShowCopyDropdown(false); setShowCopyConfirm(true); }}
-                        style={{ padding: "10px 16px", fontSize: 13, color: "#1E293B", cursor: "pointer" }}
-                        onMouseEnter={e => e.currentTarget.style.background = "#F1F5F9"}
-                        onMouseLeave={e => e.currentTarget.style.background = "white"}
-                      >
-                        {opt.label}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-            <button
-              onClick={onTogglePrintView}
-              style={{
-                background: "#1E293B", color: "white", borderRadius: 6,
-                padding: "6px 13px", fontSize: 12, fontWeight: 600,
-                border: "none", cursor: "pointer", fontFamily: "inherit",
-                display: "flex", alignItems: "center", gap: "6px",
-              }}
-            >
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <polyline points="6 9 6 2 18 2 18 9"/>
-                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
-                <rect x="6" y="14" width="12" height="8"/>
-              </svg>
-              Print
-            </button>
-            <div
-              onClick={() => setEditMode(v => !v)}
-              style={{ marginLeft: isMobile ? 0 : "auto", display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}
-            >
-              <span style={{ fontSize: "12px", fontWeight: 600, color: "#475569" }}>Edit Mode</span>
-              <div style={{
-                width: "36px", height: "20px", borderRadius: "10px",
-                background: editMode ? "#1D4ED8" : "#CBD5E1",
-                position: "relative", transition: "background 0.2s", cursor: "pointer",
-              }}>
+              )}
+            </div>
+
+            {/* Row 2: Recurring + Copy + Print action buttons */}
+            <div style={isMobile ? { display: "flex", gap: "8px" } : { display: "contents" }}>
+              <button
+                onClick={() => setShowRecurringModal(true)}
+                style={{
+                  background: "#1E293B", color: "white", borderRadius: 6,
+                  border: "none", cursor: "pointer", fontFamily: "inherit",
+                  display: "flex", alignItems: "center", justifyContent: "center", gap: "6px",
+                  ...(isMobile
+                    ? { flex: 1, fontSize: "11px", padding: "6px 4px", fontWeight: 600 }
+                    : { padding: "6px 13px", fontSize: 12, fontWeight: 600 }
+                  ),
+                }}
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <polyline points="17 1 21 5 17 9"/>
+                  <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+                  <polyline points="7 23 3 19 7 15"/>
+                  <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+                </svg>
+                {isMobile ? "Recurring" : "Recurring Tasks"}
+              </button>
+              {copyProgress ? (
+                <span style={{
+                  fontSize: "12px", color: "#475569", fontWeight: 500,
+                  ...(isMobile ? { flex: 1, display: "flex", alignItems: "center", justifyContent: "center" } : {}),
+                }}>
+                  Copying… week {copyProgress.week} of 17
+                </span>
+              ) : copySuccess ? (
+                <span style={{
+                  fontSize: "12px", color: "#059669", fontWeight: 600,
+                  ...(isMobile ? { flex: 1, display: "flex", alignItems: "center", justifyContent: "center" } : {}),
+                }}>
+                  ✅ Copy complete!
+                </span>
+              ) : (
+                <div ref={copyDropdownRef} style={{ position: "relative", ...(isMobile ? { flex: 1 } : {}) }}>
+                  <button
+                    onClick={() => setShowCopyDropdown(v => !v)}
+                    style={{
+                      background: "#1E293B", color: "white", borderRadius: 6,
+                      border: "none", cursor: "pointer", fontFamily: "inherit",
+                      display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
+                      width: isMobile ? "100%" : "auto",
+                      ...(isMobile
+                        ? { fontSize: "11px", padding: "6px 4px", fontWeight: 600 }
+                        : { padding: "6px 13px", fontSize: 12, fontWeight: 600 }
+                      ),
+                    }}
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                    </svg>
+                    {isMobile ? "Copy Sem 1" : "Copy Semester 1"}
+                    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                      <polyline points="6 9 12 15 18 9"/>
+                    </svg>
+                  </button>
+                  {showCopyDropdown && (
+                    <div style={{
+                      position: "absolute", top: "calc(100% + 4px)", left: 0, zIndex: 100,
+                      background: "white", border: "1px solid #E2E8F0", borderRadius: 8,
+                      boxShadow: "0 4px 12px rgba(0,0,0,0.1)", minWidth: "190px",
+                      overflow: "hidden",
+                    }}>
+                      {[
+                        { label: "Copy Sem 1 → Sem 2",     target: "S2"   },
+                        { label: "Copy Sem 1 → Sem 3",     target: "S3"   },
+                        { label: "Copy Sem 1 → Sem 2 & 3", target: "S2S3" },
+                      ].map(opt => (
+                        <div
+                          key={opt.target}
+                          onClick={() => { setCopyTarget(opt.target); setShowCopyDropdown(false); setShowCopyConfirm(true); }}
+                          style={{ padding: "10px 16px", fontSize: 13, color: "#1E293B", cursor: "pointer" }}
+                          onMouseEnter={e => e.currentTarget.style.background = "#F1F5F9"}
+                          onMouseLeave={e => e.currentTarget.style.background = "white"}
+                        >
+                          {opt.label}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+              <button
+                onClick={onTogglePrintView}
+                style={{
+                  background: "#1E293B", color: "white", borderRadius: 6,
+                  border: "none", cursor: "pointer", fontFamily: "inherit",
+                  display: "flex", alignItems: "center", justifyContent: "center", gap: "6px",
+                  ...(isMobile
+                    ? { flex: 1, fontSize: "11px", padding: "6px 4px", fontWeight: 600 }
+                    : { padding: "6px 13px", fontSize: 12, fontWeight: 600 }
+                  ),
+                }}
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <polyline points="6 9 6 2 18 2 18 9"/>
+                  <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+                  <rect x="6" y="14" width="12" height="8"/>
+                </svg>
+                Print
+              </button>
+            </div>
+
+            {/* Row 3: Edit mode toggle, right-aligned */}
+            <div style={isMobile ? { display: "flex", justifyContent: "flex-end" } : { display: "contents" }}>
+              <div
+                onClick={() => setEditMode(v => !v)}
+                style={{ marginLeft: isMobile ? 0 : "auto", display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}
+              >
+                <span style={{ fontSize: "12px", fontWeight: 600, color: "#475569" }}>Edit Mode</span>
                 <div style={{
-                  position: "absolute", top: "2px",
-                  left: editMode ? "18px" : "2px",
-                  width: "16px", height: "16px", borderRadius: "50%",
-                  background: "#fff", transition: "left 0.2s",
-                }} />
+                  width: "36px", height: "20px", borderRadius: "10px",
+                  background: editMode ? "#1D4ED8" : "#CBD5E1",
+                  position: "relative", transition: "background 0.2s", cursor: "pointer",
+                }}>
+                  <div style={{
+                    position: "absolute", top: "2px",
+                    left: editMode ? "18px" : "2px",
+                    width: "16px", height: "16px", borderRadius: "50%",
+                    background: "#fff", transition: "left 0.2s",
+                  }} />
+                </div>
               </div>
             </div>
+
           </div>
         )}
 
