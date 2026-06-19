@@ -342,7 +342,7 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
               <label style={S.label}>Description</label>
               <textarea
                 style={S.textarea}
-                placeholder="Optional — add context or instructions"
+                placeholder="Optional - add context or instructions"
                 value={description}
                 onChange={e => setDescription(e.target.value)}
               />
@@ -427,7 +427,7 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
               </div>
             </div>
 
-            {/* status (read-only — changed via card dropdown) */}
+            {/* status (read-only - changed via card dropdown) */}
             <div style={S.formGroup}>
               <label style={S.label}>Status</label>
               <span style={{

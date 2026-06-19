@@ -59,7 +59,7 @@ export default function TaskDetailModal({ task, currentUser, onClose, onStatusCh
       setStatus(newStatus);
       onStatusChange(task.id, newStatus);
     } catch {
-      // silent — dropdown stays at last committed value
+      // silent - dropdown stays at last committed value
     } finally {
       setUpdating(false);
     }
@@ -106,7 +106,7 @@ export default function TaskDetailModal({ task, currentUser, onClose, onStatusCh
         }}>
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
             <span style={{ fontSize: "0.85rem", fontWeight: 700, color: "#fff" }}>
-              {task.phase} — {phaseConfig.label}
+              {task.phase} - {phaseConfig.label}
             </span>
             <span style={{
               fontSize: "0.72rem", color: "rgba(255,255,255,0.7)",
@@ -217,7 +217,7 @@ export default function TaskDetailModal({ task, currentUser, onClose, onStatusCh
             {" · "}{formatDate(task.createdAt)}
           </div>
 
-          {/* Status dropdown — only if current user is an assignee */}
+          {/* Status dropdown - only if current user is an assignee */}
           {canUpdateStatus && (
             <div style={{ marginTop: "1.25rem" }}>
               <div style={{

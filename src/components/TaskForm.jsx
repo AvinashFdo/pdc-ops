@@ -384,7 +384,7 @@ export default function TaskForm({ weekNumber, phase, currentUser, onClose, onTa
               <label style={S.label}>Description</label>
               <textarea
                 style={S.textarea}
-                placeholder="Optional — add context or instructions"
+                placeholder="Optional - add context or instructions"
                 value={description}
                 onChange={e => setDescription(e.target.value)}
               />

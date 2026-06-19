@@ -491,7 +491,7 @@ function TaskCard({ task, phase, canEdit, currentUser, isUpdating, index, total,
         </div>
       </div>
 
-      {/* description — max 2 lines */}
+      {/* description - max 2 lines */}
       {task.description && (
         <div style={S.taskDesc}>{task.description}</div>
       )}
@@ -504,7 +504,7 @@ function TaskCard({ task, phase, canEdit, currentUser, isUpdating, index, total,
       {/* assignee pills */}
       <AssigneePills assignees={task.assignees} />
 
-      {/* status dropdown — admin or assigned user */}
+      {/* status dropdown - admin or assigned user */}
       {canUpdateStatus && (
         <select
           value={task.status}
@@ -547,7 +547,7 @@ function PhaseColumn({ phase, label, color, tasks, canEdit, currentUser, updatin
       {/* solid phase-color header */}
       <div style={{ ...S.colHeader, background: color, flexDirection: "column", alignItems: "flex-start", gap: "2px" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
-          <span style={{ ...S.colTitle, color: "#fff" }}>{phase} — {label}</span>
+          <span style={{ ...S.colTitle, color: "#fff" }}>{phase} - {label}</span>
           <span style={{
             fontSize: "0.72rem",
             fontWeight: 700,
@@ -601,7 +601,7 @@ function PhaseColumn({ phase, label, color, tasks, canEdit, currentUser, updatin
 }
 
 // ── ManualPage ────────────────────────────────────────────────────────────────
-export default function ManualPage({ currentUser }) {
+export default function ManualPage({ currentUser, onTogglePrintView }) {
   const [selectedWeek, setSelectedWeek] = useState(() => {
     const saved = Number(localStorage.getItem("pdc-current-week"));
     return saved >= 1 && saved <= 52 ? saved : 1;
@@ -723,7 +723,7 @@ export default function ManualPage({ currentUser }) {
         [phase]: prev[phase].map(t => t.id === task.id ? { ...t, status: newStatus } : t),
       }));
     } catch {
-      // silent — dropdown reverts on next render
+      // silent - dropdown reverts on next render
     } finally {
       setUpdatingId(null);
     }
@@ -951,7 +951,7 @@ export default function ManualPage({ currentUser }) {
       {/* ── main content ─────────────────────────────────────────────────── */}
       <div style={{ ...S.main, ...(isMobile ? { overflowY: "visible" } : {}) }}>
 
-        {/* sticky header — desktop only */}
+        {/* sticky header - desktop only */}
         {!isMobile && (
           <div style={S.mainHeader}>
             <h1 style={S.weekTitle}>Week {selectedWeek}</h1>
@@ -1011,7 +1011,7 @@ export default function ManualPage({ currentUser }) {
           </div>
         )}
 
-        {/* filter bar — admin: status + person dropdowns; user: my-tasks toggle */}
+        {/* filter bar - admin: status + person dropdowns; user: my-tasks toggle */}
         {currentUser?.role === "Admin" && (
           <div style={{
             background: "#fff",
@@ -1091,9 +1091,16 @@ export default function ManualPage({ currentUser }) {
                 background: "#1E293B", color: "white", borderRadius: 6,
                 padding: "6px 13px", fontSize: 12, fontWeight: 600,
                 border: "none", cursor: "pointer", fontFamily: "inherit",
+                display: "flex", alignItems: "center", gap: "6px",
               }}
             >
-              🔁 Recurring Tasks
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <polyline points="17 1 21 5 17 9"/>
+                <path d="M3 11V9a4 4 0 0 1 4-4h14"/>
+                <polyline points="7 23 3 19 7 15"/>
+                <path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+              </svg>
+              Recurring Tasks
             </button>
             {copyProgress ? (
               <span style={{ fontSize: "12px", color: "#475569", fontWeight: 500 }}>
@@ -1110,11 +1117,32 @@ export default function ManualPage({ currentUser }) {
                   background: "#1E293B", color: "white", borderRadius: 6,
                   padding: "6px 13px", fontSize: 12, fontWeight: 600,
                   border: "none", cursor: "pointer", fontFamily: "inherit",
+                  display: "flex", alignItems: "center", gap: 5,
                 }}
               >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                </svg>
                 Copy Sem 1 → 2 &amp; 3
               </button>
             )}
+            <button
+              onClick={onTogglePrintView}
+              style={{
+                background: "#1E293B", color: "white", borderRadius: 6,
+                padding: "6px 13px", fontSize: 12, fontWeight: 600,
+                border: "none", cursor: "pointer", fontFamily: "inherit",
+                display: "flex", alignItems: "center", gap: "6px",
+              }}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <polyline points="6 9 6 2 18 2 18 9"/>
+                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+                <rect x="6" y="14" width="12" height="8"/>
+              </svg>
+              Print
+            </button>
             <div
               onClick={() => setEditMode(v => !v)}
               style={{ marginLeft: isMobile ? 0 : "auto", display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}

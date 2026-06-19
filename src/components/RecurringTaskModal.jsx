@@ -189,7 +189,7 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
                 Description
               </label>
               <textarea
-                placeholder="Optional — add context or instructions"
+                placeholder="Optional - add context or instructions"
                 value={description}
                 onChange={e => setDescription(e.target.value)}
                 style={{
@@ -223,7 +223,7 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
                         cursor: "pointer", fontFamily: "inherit",
                       }}
                     >
-                      {p.key} — {p.label}
+                      {p.key} - {p.label}
                     </button>
                   );
                 })}

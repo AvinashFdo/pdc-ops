@@ -371,7 +371,7 @@ async function createTask(body) {
 
   await db.send(new PutCommand({ TableName: TASKS_TABLE, Item: item }));
 
-  // Send assignment emails — failures are logged but never block the response
+  // Send assignment emails - failures are logged but never block the response
   if (!silent) {
     for (const assignee of (item.assignees ?? [])) {
       try {
@@ -429,7 +429,7 @@ async function updateTask(id, body) {
     })
   );
 
-  // Send assignment emails to newly added assignees — failures never block the response
+  // Send assignment emails to newly added assignees - failures never block the response
   if (newAssignees.length > 0) {
     const updatedTask = { ...existingTask, ...updates };
     for (const assignee of newAssignees) {

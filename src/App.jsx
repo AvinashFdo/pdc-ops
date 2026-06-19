@@ -5,6 +5,7 @@ import axios from 'axios'
 import LoginPage from './components/LoginPage'
 import UsersPage from './pages/UsersPage'
 import ManualPage from './pages/ManualPage'
+import PrintPreview from './pages/PrintPreview'
 import { API_URL } from './auth/authConfig'
 import { useIsMobile } from './hooks/useIsMobile'
 
@@ -18,6 +19,7 @@ export default function App() {
   const [currentView, setCurrentView] = useState(
     window.location.pathname === '/users' ? 'users' : 'manual'
   )
+  const [printView, setPrintView] = useState(window.location.pathname === '/print')
 
   // handle MSAL redirect on first load
   useEffect(() => {
@@ -62,7 +64,14 @@ export default function App() {
   }
 
   useEffect(() => {
-    const handler = (e) => setCurrentView(e.state?.view || 'manual')
+    const handler = (e) => {
+      if (e.state?.view === 'print') {
+        setPrintView(true)
+      } else {
+        setPrintView(false)
+        setCurrentView(e.state?.view || 'manual')
+      }
+    }
     window.addEventListener('popstate', handler)
     return () => window.removeEventListener('popstate', handler)
   }, [])
@@ -71,6 +80,17 @@ export default function App() {
     const path = view === 'users' ? '/users' : '/'
     window.history.pushState({ view }, '', path)
     setCurrentView(view)
+    setPrintView(false)
+  }
+
+  function handleTogglePrintView() {
+    if (!printView) {
+      window.history.pushState({ view: 'print' }, '', '/print')
+      setPrintView(true)
+    } else {
+      window.history.pushState({ view: 'manual' }, '', '/')
+      setPrintView(false)
+    }
   }
 
   // ── MSAL interaction in progress ─────────────────────────────────────────
@@ -134,9 +154,11 @@ export default function App() {
         onSignOut={handleSignOut}
       />
       <div style={{ paddingTop: 56 }}>
-        {currentView === 'users' && appUser.role === 'Admin'
-          ? <UsersPage />
-          : <ManualPage currentUser={appUser} />
+        {printView
+          ? <PrintPreview currentUser={appUser} onBack={() => { window.history.pushState({ view: 'manual' }, '', '/'); setPrintView(false) }} />
+          : currentView === 'users' && appUser.role === 'Admin'
+            ? <UsersPage />
+            : <ManualPage currentUser={appUser} onTogglePrintView={handleTogglePrintView} />
         }
       </div>
     </div>
@@ -162,16 +184,37 @@ function Splash({ message }) {
   )
 }
 
+// ── avatar helpers ────────────────────────────────────────────────────────────
+const AVATAR_PALETTE = ['#0C4A6E', '#2E6FA3', '#C2622D', '#3A7D5B', '#7C3AED', '#BE185D']
+function getInitials(name) {
+  const parts = (name || '?').trim().split(/\s+/)
+  return parts.length === 1
+    ? parts[0][0].toUpperCase()
+    : (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+}
+function avatarColor(name) {
+  let h = 0
+  for (const c of (name || '')) h = (h * 31 + c.charCodeAt(0)) & 0xffff
+  return AVATAR_PALETTE[h % AVATAR_PALETTE.length]
+}
+
 // ── NavBar ────────────────────────────────────────────────────────────────────
 function NavBar({ user, currentView, onNav, onSignOut }) {
   const isAdmin = user?.role === 'Admin'
   const isMobile = useIsMobile()
 
+  const iconBtn = {
+    background: 'none', border: 'none',
+    color: '#1E293B', cursor: 'pointer',
+    padding: '4px',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+  }
+
   return (
-    <div style={{
+    <div className="pdc-print-hide" style={{
       position: 'fixed', top: 0, left: 0, right: 0, height: 56,
       background: '#FFFFFF', display: 'flex', alignItems: 'center',
-      padding: '0 1.5rem', gap: '0.875rem', zIndex: 1000,
+      padding: '0 1.5rem', gap: '0.75rem', zIndex: 1000,
       borderBottom: '1px solid #E2E8F0',
     }}>
       {/* logo + wordmark */}
@@ -197,78 +240,57 @@ function NavBar({ user, currentView, onNav, onSignOut }) {
 
       <div style={{ flex: 1 }} />
 
-      {/* admin-only nav */}
+      {/* admin-only: users icon button */}
       {isAdmin && (
-        isMobile ? (
-          <button
-            onClick={() => onNav(currentView === 'users' ? 'manual' : 'users')}
-            style={{
-              padding: '0.35rem 0.6rem',
-              background: currentView === 'users' ? '#0C4A6E' : '#1E293B',
-              border: '1px solid transparent',
-              borderRadius: '0.4rem', color: '#fff',
-              fontSize: '1.1rem', cursor: 'pointer', lineHeight: 1,
-            }}
-            title="Users"
-          >👥</button>
-        ) : (
-          <NavBtn
-            label="Users"
-            active={currentView === 'users'}
-            onClick={() => onNav(currentView === 'users' ? 'manual' : 'users')}
-          />
-        )
+        <button
+          onClick={() => onNav(currentView === 'users' ? 'manual' : 'users')}
+          title="User Management"
+          style={iconBtn}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+        </button>
       )}
 
-      {/* user identity */}
-      <div style={{ textAlign: 'right', lineHeight: 1 }}>
+      {/* user card */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
+        <div style={{
+          width: 28, height: 28, borderRadius: '50%',
+          background: avatarColor(user?.name),
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          color: '#fff', fontWeight: 700, fontSize: '0.65rem',
+          flexShrink: 0, userSelect: 'none',
+        }}>
+          {getInitials(user?.name)}
+        </div>
         {!isMobile && (
-          <div style={{ fontSize: '0.8rem', fontWeight: 600, color: '#1E293B' }}>
-            {user?.name}
+          <div style={{ lineHeight: 1.25 }}>
+            <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#1E293B', whiteSpace: 'nowrap' }}>
+              {user?.name}
+            </div>
+            <div style={{
+              fontSize: '0.6rem', fontWeight: 600, textTransform: 'uppercase',
+              letterSpacing: '0.05em', color: isAdmin ? '#F59E0B' : '#3B82F6',
+            }}>
+              {user?.role}
+            </div>
           </div>
         )}
-        <div style={{
-          display: 'inline-block', marginTop: isMobile ? 0 : 3,
-          fontSize: '0.65rem', fontWeight: 700, letterSpacing: '0.04em',
-          padding: '0.1rem 0.45rem', borderRadius: '9999px',
-          background: isAdmin ? '#F59E0B' : '#3B82F6',
-          color: isAdmin ? '#1E293B' : '#fff',
-        }}>
-          {user?.role?.toUpperCase()}
-        </div>
       </div>
 
-      {/* sign out */}
-      <button
-        onClick={onSignOut}
-        style={{
-          padding: '0.35rem 0.875rem',
-          background: '#1E293B',
-          border: '1px solid transparent',
-          borderRadius: '0.4rem', color: '#fff',
-          fontSize: '0.78rem', fontWeight: 500, cursor: 'pointer',
-        }}
-      >
-        Sign Out
+      {/* sign out icon button */}
+      <button onClick={onSignOut} title="Sign Out" style={iconBtn}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+          <polyline points="16 17 21 12 16 7"/>
+          <line x1="21" y1="12" x2="9" y2="12"/>
+        </svg>
       </button>
     </div>
-  )
-}
-
-function NavBtn({ label, active, onClick }) {
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        padding: '0.35rem 0.875rem',
-        background: active ? '#0C4A6E' : '#1E293B',
-        border: '1px solid transparent',
-        borderRadius: '0.4rem', color: '#fff',
-        fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer',
-      }}
-    >
-      {label}
-    </button>
   )
 }
 
