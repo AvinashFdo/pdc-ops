@@ -240,7 +240,7 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
     async function load() {
       try {
         const { data } = await axios.get(`${API_URL}/users`);
-        setUsers(data.filter(u => u.active));
+        setUsers(data.filter(u => u.active).sort((a, b) => a.name.localeCompare(b.name)));
       } catch {
         setUsersError("Failed to load users.");
       } finally {
