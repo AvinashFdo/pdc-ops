@@ -4,6 +4,14 @@ import { API_URL } from "../auth/authConfig";
 import { useIsMobile } from "../hooks/useIsMobile";
 import ConfirmModal from "../components/ConfirmModal";
 
+// ── email domain options ────────────────────────────────────────────────────────
+const EMAIL_DOMAINS = [
+  "@nexteducationgroup.com",
+  "@fac.nexteducationgroup.com",
+  "@leadershiplab.me",
+  "@londonmet.next.lk",
+];
+
 // ── avatar helpers ────────────────────────────────────────────────────────────
 const AVATAR_PALETTE = ["#0C4A6E", "#2E6FA3", "#C2622D", "#3A7D5B", "#7C3AED", "#BE185D"];
 
@@ -261,6 +269,7 @@ export default function UsersPage() {
   const [editingId, setEditingId]   = useState(null);
   const [editForm, setEditForm]     = useState({ name: "", role: "User" });
   const [form, setForm]             = useState({ name: "", emailUsername: "", role: "User" });
+  const [domain, setDomain]         = useState("@nexteducationgroup.com");
   const [formError, setFormError]   = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmModal, setConfirmModal] = useState(null);
@@ -290,11 +299,12 @@ export default function UsersPage() {
     try {
       const { data } = await axios.post(`${API_URL}/users`, {
         name: name.trim(),
-        email: `${emailUsername.trim().toLowerCase()}@nexteducationgroup.com`,
+        email: `${emailUsername.trim().toLowerCase()}${domain}`,
         role,
       });
       setUsers(prev => [data, ...prev]);
       setForm({ name: "", emailUsername: "", role: "User" });
+      setDomain("@nexteducationgroup.com");
     } catch {
       setFormError("Failed to add user. Please try again.");
     } finally {
@@ -456,17 +466,21 @@ export default function UsersPage() {
           <div style={S.formGroup}>
             <label style={{ ...S.label, ...(isMobile ? { textAlign: "left" } : {}) }}>Email</label>
             {isMobile ? (
-              <>
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
                 <input
                   style={{ ...S.input, fontSize: "16px", textAlign: "left" }}
                   placeholder="johndoe"
                   value={form.emailUsername}
                   onChange={e => setForm(f => ({ ...f, emailUsername: e.target.value }))}
                 />
-                <span style={{ fontSize: "0.75rem", color: "#94A3B8", marginTop: "0.25rem", textAlign: "left" }}>
-                  @nexteducationgroup.com
-                </span>
-              </>
+                <select
+                  style={{ ...S.select, fontSize: "16px", textAlign: "left" }}
+                  value={domain}
+                  onChange={e => setDomain(e.target.value)}
+                >
+                  {EMAIL_DOMAINS.map(d => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
             ) : (
               <div style={{ display: "flex" }}>
                 <input
@@ -475,7 +489,13 @@ export default function UsersPage() {
                   value={form.emailUsername}
                   onChange={e => setForm(f => ({ ...f, emailUsername: e.target.value }))}
                 />
-                <span style={S.emailSuffix}>@nexteducationgroup.com</span>
+                <select
+                  style={{ ...S.select, borderRadius: "0 0.5rem 0.5rem 0", width: "auto" }}
+                  value={domain}
+                  onChange={e => setDomain(e.target.value)}
+                >
+                  {EMAIL_DOMAINS.map(d => <option key={d} value={d}>{d}</option>)}
+                </select>
               </div>
             )}
           </div>

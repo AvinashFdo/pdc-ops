@@ -50,7 +50,7 @@ export default function LoginPage() {
         </button>
 
         <p style={{ fontSize: 11, color: '#94A3B8', marginTop: 24 }}>
-          Only @nexteducationgroup.com accounts are permitted
+          Only @nexteducationgroup.com and affiliated domain accounts are permitted
         </p>
       </div>
     </div>

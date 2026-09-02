@@ -619,7 +619,7 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
   const [filterPerson, setFilterPerson] = useState("");
   const [myTasksOnly, setMyTasksOnly]   = useState(false);
   const [allUsers, setAllUsers]         = useState([]);
-  const [editMode, setEditMode]         = useState(true);
+  const [editMode, setEditMode]         = useState(false);
   const [selectedTask, setSelectedTask] = useState(null);
   const [showCopyConfirm, setShowCopyConfirm] = useState(false);
   const [copyProgress, setCopyProgress] = useState(null);
