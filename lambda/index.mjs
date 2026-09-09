@@ -44,7 +44,7 @@ function escHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-async function sendEmail(toRecipients, subject, htmlBody) {
+async function sendEmail(toRecipients, subject, htmlBody, ccRecipients) {
   // Obtain OAuth2 token via client_credentials grant
   const tokenRes = await fetch(
     `https://login.microsoftonline.com/${AZURE_TENANT_ID}/oauth2/v2.0/token`,
@@ -65,6 +65,21 @@ async function sendEmail(toRecipients, subject, htmlBody) {
   const { access_token } = await tokenRes.json();
 
   // Send via Microsoft Graph sendMail
+  const message = {
+    subject,
+    body: { contentType: "HTML", content: htmlBody },
+    from: { emailAddress: { address: MAIL_SENDER, name: "PDC Operations" } },
+    toRecipients: toRecipients.map(r => ({
+      emailAddress: { address: r.email, name: r.name },
+    })),
+  };
+
+  if ((ccRecipients || []).length > 0) {
+    message.ccRecipients = ccRecipients.map(r => ({
+      emailAddress: { address: r.email, name: r.name },
+    }));
+  }
+
   const mailRes = await fetch(
     `https://graph.microsoft.com/v1.0/users/${MAIL_SENDER}/sendMail`,
     {
@@ -74,14 +89,7 @@ async function sendEmail(toRecipients, subject, htmlBody) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        message: {
-          subject,
-          body: { contentType: "HTML", content: htmlBody },
-          from: { emailAddress: { address: MAIL_SENDER, name: "PDC Operations" } },
-          toRecipients: toRecipients.map(r => ({
-            emailAddress: { address: r.email, name: r.name },
-          })),
-        },
+        message,
         saveToSentItems: false,
       }),
     }
@@ -349,7 +357,7 @@ async function getTask(id) {
 }
 
 async function createTask(body) {
-  const { weekNumber, phase, title, description, dueDate, assignees, createdBy, silent } =
+  const { weekNumber, phase, title, description, dueDate, assignees, createdBy, silent, cc } =
     JSON.parse(body ?? "{}");
 
   if (!weekNumber || !phase || !title || !createdBy) {
@@ -367,6 +375,7 @@ async function createTask(body) {
     createdBy,
     status: "Not Started",
     createdAt: new Date().toISOString(),
+    cc: cc ?? [],
   };
 
   await db.send(new PutCommand({ TableName: TASKS_TABLE, Item: item }));
@@ -378,7 +387,8 @@ async function createTask(body) {
         await sendEmail(
           [{ name: assignee.name, email: assignee.email }],
           `New Task Assigned: ${item.title}`,
-          buildAssignmentEmailHtml(item, assignee.name)
+          buildAssignmentEmailHtml(item, assignee.name),
+          item.cc
         );
       } catch (err) {
         console.error(`Assignment email failed for ${assignee.email}:`, err);
@@ -391,7 +401,7 @@ async function createTask(body) {
 
 async function updateTask(id, body) {
   const fields = JSON.parse(body ?? "{}");
-  const allowed = ["title", "description", "dueDate", "assignees", "phase", "status"];
+  const allowed = ["title", "description", "dueDate", "assignees", "phase", "status", "cc"];
   const updates = Object.fromEntries(
     Object.entries(fields).filter(([k]) => allowed.includes(k))
   );
@@ -437,7 +447,8 @@ async function updateTask(id, body) {
         await sendEmail(
           [{ name: assignee.name, email: assignee.email }],
           `New Task Assigned: ${updatedTask.title}`,
-          buildAssignmentEmailHtml(updatedTask, assignee.name)
+          buildAssignmentEmailHtml(updatedTask, assignee.name),
+          existingTask?.cc
         );
       } catch (err) {
         console.error(`Assignment email failed for ${assignee.email}:`, err);

@@ -206,6 +206,41 @@ export default function TaskDetailModal({ task, currentUser, onClose, onStatusCh
             </div>
           )}
 
+          {/* CC */}
+          {task.cc && task.cc.length > 0 && (
+            <>
+              <Divider />
+              <div style={{ marginBottom: "1rem" }}>
+                <div style={{
+                  fontSize: "0.7rem", fontWeight: 600, color: "#94A3B8",
+                  textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: "0.5rem",
+                }}>
+                  CC
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                  {task.cc.map((c, i) => (
+                    <div key={c.id || i} style={{
+                      display: "inline-flex", alignItems: "center", gap: "6px",
+                      background: "#F1F5F9", borderRadius: "20px",
+                      padding: "3px 10px 3px 3px", fontSize: "13px",
+                    }}>
+                      <div style={{
+                        width: "1.3rem", height: "1.3rem", borderRadius: "50%",
+                        background: avatarColor(c.name),
+                        display: "flex", alignItems: "center", justifyContent: "center",
+                        color: "#fff", fontWeight: 700, fontSize: "0.52rem",
+                        flexShrink: 0, userSelect: "none",
+                      }}>
+                        {getInitials(c.name)}
+                      </div>
+                      <span style={{ color: "#64748B", fontWeight: 500 }}>{c.name}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
           <Divider />
 
           {/* Created by */}

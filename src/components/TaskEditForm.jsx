@@ -216,6 +216,8 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
     new Set(task.assignees?.map(a => a.id) || [])
   );
   const [searchQuery, setSearchQuery]   = useState("");
+  const [ccUsers, setCcUsers]           = useState([]);
+  const [ccSearch, setCcSearch]         = useState("");
 
   const [users, setUsers]               = useState([]);
   const [usersLoading, setUsersLoading] = useState(true);
@@ -250,12 +252,34 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
     load();
   }, []);
 
+  // pre-populate CC selection from task.cc once users have loaded
+  useEffect(() => {
+    if (usersLoading || !task.cc?.length) return;
+    const ccEmails = new Set(task.cc.map(c => c.email));
+    setCcUsers(users.filter(u => ccEmails.has(u.email)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usersLoading]);
+
   function toggleAssignee(userId) {
     setSelectedIds(prev => {
       const next = new Set(prev);
       next.has(userId) ? next.delete(userId) : next.add(userId);
       return next;
     });
+  }
+
+  function toggleCc(user) {
+    setCcUsers(prev =>
+      prev.some(u => u.id === user.id)
+        ? prev.filter(u => u.id !== user.id)
+        : [...prev, user]
+    );
+  }
+
+  function handleClose() {
+    setCcUsers([]);
+    setCcSearch("");
+    onClose();
   }
 
   function validate() {
@@ -283,9 +307,10 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
         description: description.trim(),
         dueDate,
         assignees,
+        cc: ccUsers.map(u => ({ id: u.id, name: u.name, email: u.email })),
       });
       onTaskUpdated(data);
-      onClose();
+      handleClose();
     } catch {
       setSubmitError("Failed to save changes. Please try again.");
     } finally {
@@ -294,7 +319,7 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
   }
 
   function handleBackdropClick(e) {
-    if (e.target === e.currentTarget) onClose();
+    if (e.target === e.currentTarget) handleClose();
   }
 
   const filteredUsers = users
@@ -306,6 +331,16 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
     })
     .sort((a, b) => (selectedIds.has(b.id) ? 1 : 0) - (selectedIds.has(a.id) ? 1 : 0));
 
+  const ccCandidates = users.filter(u => !selectedIds.has(u.id));
+  const filteredCcUsers = ccCandidates
+    .filter(user => {
+      if (ccUsers.some(u => u.id === user.id)) return true;
+      if (!ccSearch.trim()) return true;
+      const q = ccSearch.trim().toLowerCase();
+      return user.name.toLowerCase().includes(q) || user.email.toLowerCase().includes(q);
+    })
+    .sort((a, b) => (ccUsers.some(u => u.id === b.id) ? 1 : 0) - (ccUsers.some(u => u.id === a.id) ? 1 : 0));
+
   return (
     <div style={{ ...S.backdrop, ...(isMobile ? { padding: 0 } : {}) }} onClick={handleBackdropClick}>
       <div style={{ ...S.modal, ...(isMobile ? { maxWidth: "100%", maxHeight: "100%", height: "100%", borderRadius: 0 } : {}) }} role="dialog" aria-modal="true" aria-label="Edit Task">
@@ -316,7 +351,7 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
             <PhaseTag phase={task.phase} />
             <span style={{ fontSize: "0.8rem", color: "#94A3B8" }}>Week {task.weekNumber}</span>
           </div>
-          <button style={S.closeBtn} onClick={onClose} aria-label="Close">✕</button>
+          <button style={S.closeBtn} onClick={handleClose} aria-label="Close">✕</button>
         </div>
 
         {/* body */}
@@ -427,6 +462,74 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
               </div>
             </div>
 
+            {/* cc */}
+            <div style={S.formGroup}>
+              <label style={S.label}>
+                CC
+                {ccUsers.length > 0 && (
+                  <span style={{ fontWeight: 400, color: "#0C4A6E", marginLeft: "0.4rem" }}>
+                    ({ccUsers.length} selected)
+                  </span>
+                )}
+              </label>
+              <span style={{ fontSize: "0.72rem", color: "#94A3B8", marginTop: "-0.2rem" }}>
+                (optional - will receive a copy of the assignment email)
+              </span>
+              {!usersLoading && !usersError && ccCandidates.length > 0 && (
+                <input
+                  type="text"
+                  placeholder="Search by name or email..."
+                  value={ccSearch}
+                  onChange={e => setCcSearch(e.target.value)}
+                  style={{
+                    width: "100%",
+                    padding: "6px 10px",
+                    border: "1px solid #E2E8F0",
+                    borderRadius: 6,
+                    fontSize: isMobile ? "16px" : 13,
+                    marginBottom: 8,
+                    outline: "none",
+                    boxSizing: "border-box",
+                    fontFamily: "inherit",
+                  }}
+                />
+              )}
+              <div style={S.assigneeList}>
+                {usersLoading ? (
+                  <div style={S.spinnerWrap}><Spinner /> Loading users…</div>
+                ) : usersError ? (
+                  <div style={{ ...S.spinnerWrap, color: "#DC2626" }}>{usersError}</div>
+                ) : ccCandidates.length === 0 ? (
+                  <div style={S.spinnerWrap}>No users available.</div>
+                ) : (
+                  filteredCcUsers.map((user, idx) => {
+                    const checked = ccUsers.some(u => u.id === user.id);
+                    return (
+                      <label
+                        key={user.id}
+                        style={{
+                          ...S.assigneeItem,
+                          ...(idx === filteredCcUsers.length - 1 ? { borderBottom: "none" } : {}),
+                          background: checked ? "#EFF6FF" : "transparent",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          style={S.checkbox}
+                          checked={checked}
+                          onChange={() => toggleCc(user)}
+                        />
+                        <div style={S.assigneeInfo}>
+                          <div style={S.assigneeName}>{user.name}</div>
+                          <div style={S.assigneeEmail}>{user.email}</div>
+                        </div>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
             {/* status (read-only - changed via card dropdown) */}
             <div style={S.formGroup}>
               <label style={S.label}>Status</label>
@@ -452,7 +555,7 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
 
           {/* footer */}
           <div style={S.footer}>
-            <button type="button" style={S.cancelBtn} onClick={onClose} disabled={submitting}>
+            <button type="button" style={S.cancelBtn} onClick={handleClose} disabled={submitting}>
               Cancel
             </button>
             <button

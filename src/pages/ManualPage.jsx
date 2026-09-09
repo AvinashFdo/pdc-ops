@@ -446,6 +446,50 @@ function AssigneePills({ assignees }) {
   );
 }
 
+// ── CcPills ───────────────────────────────────────────────────────────────────
+function CcPills({ cc }) {
+  if (!cc || cc.length === 0) return null;
+  return (
+    <div style={{ marginTop: "6px" }}>
+      <span style={{ color: "#64748B", fontSize: "11px", fontWeight: 600 }}>CC:</span>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "4px" }}>
+        {cc.map((c, i) => (
+          <div
+            key={c.id || i}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "6px",
+              background: "#F1F5F9",
+              borderRadius: "20px",
+              padding: "2px 8px 2px 2px",
+              fontSize: "12px",
+            }}
+          >
+            <div style={{
+              width: "1.1rem",
+              height: "1.1rem",
+              borderRadius: "50%",
+              background: avatarColor(c.name),
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "#fff",
+              fontWeight: 700,
+              fontSize: "0.5rem",
+              flexShrink: 0,
+              userSelect: "none",
+            }}>
+              {getInitials(c.name)}
+            </div>
+            <span style={{ color: "#64748B", fontWeight: 500 }}>{c.name}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ── TaskCard ──────────────────────────────────────────────────────────────────
 function TaskCard({ task, phase, canEdit, currentUser, isUpdating, index, total, onStatusUpdate, onEdit, onDelete, onMoveUp, onMoveDown, onCardClick }) {
   const pc = PHASE_CARD[phase] || PHASE_CARD.P;
@@ -503,6 +547,9 @@ function TaskCard({ task, phase, canEdit, currentUser, isUpdating, index, total,
 
       {/* assignee pills */}
       <AssigneePills assignees={task.assignees} />
+
+      {/* cc pills */}
+      <CcPills cc={task.cc} />
 
       {/* status dropdown - admin or assigned user */}
       {canUpdateStatus && (
