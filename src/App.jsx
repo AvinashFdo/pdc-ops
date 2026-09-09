@@ -6,6 +6,7 @@ import LoginPage from './components/LoginPage'
 import UsersPage from './pages/UsersPage'
 import ManualPage from './pages/ManualPage'
 import PrintPreview from './pages/PrintPreview'
+import DashboardPage from './pages/DashboardPage'
 import { API_URL } from './auth/authConfig'
 import { useIsMobile } from './hooks/useIsMobile'
 
@@ -20,6 +21,7 @@ export default function App() {
     window.location.pathname === '/users' ? 'users' : 'manual'
   )
   const [printView, setPrintView] = useState(window.location.pathname === '/print')
+  const [dashboardView, setDashboardView] = useState(window.location.pathname === '/dashboard')
   const blockBackRef = useRef(null)
 
   // handle MSAL redirect on first load
@@ -79,8 +81,13 @@ export default function App() {
       window.history.pushState(null, '', '/')
       if (e.state?.view === 'print') {
         setPrintView(true)
+        setDashboardView(false)
+      } else if (e.state?.view === 'dashboard') {
+        setDashboardView(true)
+        setPrintView(false)
       } else {
         setPrintView(false)
+        setDashboardView(false)
         setCurrentView(e.state?.view || 'manual')
       }
     }
@@ -97,15 +104,28 @@ export default function App() {
     window.history.pushState({ view }, '', path)
     setCurrentView(view)
     setPrintView(false)
+    setDashboardView(false)
   }
 
   function handleTogglePrintView() {
     if (!printView) {
       window.history.pushState({ view: 'print' }, '', '/print')
       setPrintView(true)
+      setDashboardView(false)
     } else {
       window.history.pushState({ view: 'manual' }, '', '/')
       setPrintView(false)
+    }
+  }
+
+  function handleToggleDashboardView() {
+    if (!dashboardView) {
+      window.history.pushState({ view: 'dashboard' }, '', '/dashboard')
+      setDashboardView(true)
+      setPrintView(false)
+    } else {
+      window.history.pushState({ view: 'manual' }, '', '/')
+      setDashboardView(false)
     }
   }
 
@@ -166,15 +186,19 @@ export default function App() {
       <NavBar
         user={appUser}
         currentView={currentView}
+        dashboardView={dashboardView}
         onNav={handleNav}
+        onToggleDashboardView={handleToggleDashboardView}
         onSignOut={handleSignOut}
       />
       <div style={{ paddingTop: 56 }}>
         {printView
           ? <PrintPreview currentUser={appUser} onBack={() => { window.history.pushState({ view: 'manual' }, '', '/'); setPrintView(false) }} />
-          : currentView === 'users' && appUser.role === 'Admin'
-            ? <UsersPage />
-            : <ManualPage currentUser={appUser} onTogglePrintView={handleTogglePrintView} />
+          : dashboardView && appUser.role === 'Admin'
+            ? <DashboardPage currentUser={appUser} />
+            : currentView === 'users' && appUser.role === 'Admin'
+              ? <UsersPage />
+              : <ManualPage currentUser={appUser} onTogglePrintView={handleTogglePrintView} />
         }
       </div>
     </div>
@@ -215,7 +239,7 @@ function avatarColor(name) {
 }
 
 // ── NavBar ────────────────────────────────────────────────────────────────────
-function NavBar({ user, currentView, onNav, onSignOut }) {
+function NavBar({ user, currentView, dashboardView, onNav, onToggleDashboardView, onSignOut }) {
   const isAdmin = user?.role === 'Admin'
   const isMobile = useIsMobile()
 
@@ -255,6 +279,22 @@ function NavBar({ user, currentView, onNav, onSignOut }) {
       </button>
 
       <div style={{ flex: 1 }} />
+
+            {/* admin-only: dashboard icon button */}
+      {isAdmin && (
+        <button
+          onClick={onToggleDashboardView}
+          title="Dashboard"
+          style={{ ...iconBtn, ...(dashboardView ? { color: '#0C4A6E' } : {}) }}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <rect x="3" y="3" width="7" height="7"/>
+            <rect x="14" y="3" width="7" height="7"/>
+            <rect x="3" y="14" width="7" height="7"/>
+            <rect x="14" y="14" width="7" height="7"/>
+          </svg>
+        </button>
+      )}
 
       {/* admin-only: users icon button */}
       {isAdmin && (
