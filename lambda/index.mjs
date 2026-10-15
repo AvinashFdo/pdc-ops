@@ -153,7 +153,7 @@ function buildAssignmentEmailHtml(task, assigneeName) {
               </tr>
             </table>
             <div style="text-align: center; margin: 24px 0;">
-              <a href="https://pdc.avimax.xyz.lk"
+              <a href="https://pdc.nexteducationgroup.com"
                  style="background: #0C4A6E; color: white; padding: 12px 28px;
                         border-radius: 6px; text-decoration: none;
                         font-weight: 600; font-size: 14px;
@@ -234,7 +234,7 @@ function buildReminderEmailHtml(task, assigneeName, type) {
               </tr>
             </table>
             <div style="text-align: center; margin: 24px 0;">
-              <a href="https://pdc.avimax.xyz.lk"
+              <a href="https://pdc.nexteducationgroup.com"
                  style="background: #0C4A6E; color: white; padding: 12px 28px;
                         border-radius: 6px; text-decoration: none;
                         font-weight: 600; font-size: 14px;
