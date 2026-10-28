@@ -8,9 +8,9 @@ import TaskDetailModal from "../components/TaskDetailModal";
 const TOTAL_WEEKS = 52;
 
 const SEMESTERS = [
-  { key: "s1", label: "Semester 1", start: 1,  end: 17 },
-  { key: "s2", label: "Semester 2", start: 18, end: 34 },
-  { key: "s3", label: "Semester 3", start: 35, end: 51 },
+  { key: "s1", label: "Autumn", start: 1,  end: 17 },
+  { key: "s2", label: "Spring", start: 18, end: 34 },
+  { key: "s3", label: "Summer", start: 35, end: 51 },
   { key: "yc", label: "Year Close", start: 52, end: 52 },
 ];
 

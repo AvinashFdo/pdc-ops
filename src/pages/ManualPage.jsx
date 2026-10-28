@@ -18,9 +18,9 @@ const PHASES = [
 const DOT_COLORS = { P: "#F97316", D: "#3B82F6", C: "#22C55E" };
 
 const SEMESTERS = [
-  { label: "Semester 1", start: 1,  end: 17 },
-  { label: "Semester 2", start: 18, end: 34 },
-  { label: "Semester 3", start: 35, end: 51 },
+  { label: "Autumn", start: 1,  end: 17 },
+  { label: "Spring", start: 18, end: 34 },
+  { label: "Summer", start: 35, end: 51 },
   { label: "Year Close", start: 52, end: 52 },
 ];
 
@@ -1212,7 +1212,7 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
                       <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
                       <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
                     </svg>
-                    {isMobile ? "Copy Sem 1" : "Copy Semester 1"}
+                    Copy Autumn
                     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                       <polyline points="6 9 12 15 18 9"/>
                     </svg>
@@ -1225,9 +1225,9 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
                       overflow: "hidden",
                     }}>
                       {[
-                        { label: "Copy Sem 1 → Sem 2",     target: "S2"   },
-                        { label: "Copy Sem 1 → Sem 3",     target: "S3"   },
-                        { label: "Copy Sem 1 → Sem 2 & 3", target: "S2S3" },
+                        { label: "Copy Autumn → Spring",            target: "S2"   },
+                        { label: "Copy Autumn → Summer",            target: "S3"   },
+                        { label: "Copy Autumn → Spring & Summer",   target: "S2S3" },
                       ].map(opt => (
                         <div
                           key={opt.target}
@@ -1438,14 +1438,14 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
       {showCopyConfirm && (
         <ConfirmModal
           title={
-            copyTarget === "S2" ? "Copy Semester 1 to Semester 2" :
-            copyTarget === "S3" ? "Copy Semester 1 to Semester 3" :
-            "Copy Semester 1 to Semesters 2 & 3"
+            copyTarget === "S2" ? "Copy Autumn to Spring" :
+            copyTarget === "S3" ? "Copy Autumn to Summer" :
+            "Copy Autumn to Spring & Summer"
           }
-          message={`This will copy all task titles and descriptions from Semester 1 into matching weeks of ${
-            copyTarget === "S2" ? "Semester 2" :
-            copyTarget === "S3" ? "Semester 3" :
-            "Semesters 2 and 3"
+          message={`This will copy all task titles and descriptions from Autumn into matching weeks of ${
+            copyTarget === "S2" ? "Spring" :
+            copyTarget === "S3" ? "Summer" :
+            "Spring and Summer"
           }. Due dates and assignees will not be copied. Existing tasks in the target semester${copyTarget === "S2S3" ? "s" : ""} will not be affected.`}
           confirmLabel="Copy"
           confirmColor="#0C4A6E"

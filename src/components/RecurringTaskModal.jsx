@@ -10,7 +10,7 @@ const PHASES = [
 ];
 
 const SEM_OFFSETS = [0, 17, 34];
-const SEM_LABELS  = ["Semester 1", "Semester 2", "Semester 3"];
+const SEM_LABELS  = ["Autumn", "Spring", "Summer"];
 
 export default function RecurringTaskModal({ currentUser, onClose, onComplete }) {
   const [title, setTitle]             = useState("");

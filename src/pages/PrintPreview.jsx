@@ -3,9 +3,9 @@ import axios from "axios";
 import { API_URL } from "../auth/authConfig";
 
 const SEMESTERS = [
-  { label: "Semester 1", start: 1,  end: 17, semNum: 1 },
-  { label: "Semester 2", start: 18, end: 34, semNum: 2 },
-  { label: "Semester 3", start: 35, end: 51, semNum: 3 },
+  { label: "Autumn", start: 1,  end: 17, semNum: 1 },
+  { label: "Spring", start: 18, end: 34, semNum: 2 },
+  { label: "Summer", start: 35, end: 51, semNum: 3 },
   { label: "Year Close", start: 52, end: 52, semNum: null },
 ];
 
