@@ -12,7 +12,7 @@ const PHASES = [
 const SEM_OFFSETS = [0, 17, 34];
 const SEM_LABELS  = ["Autumn", "Spring", "Summer"];
 
-export default function RecurringTaskModal({ currentUser, onClose, onComplete }) {
+export default function RecurringTaskModal({ currentUser, year, onClose, onComplete }) {
   const [title, setTitle]             = useState("");
   const [description, setDescription] = useState("");
   const [phases, setPhases]           = useState({ P: false, D: false, C: false });
@@ -73,7 +73,7 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
     setProgress({ done: 0, total });
 
     const affectedWeeks = [...new Set(tasks.map(t => t.weekNumber))];
-    let done = 0;
+    const taskYear = Number(year);
 
     const BATCH = 5;
     try {
@@ -82,6 +82,7 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
           tasks.slice(i, i + BATCH).map(t =>
             axios.post(`${API_URL}/tasks`, {
               weekNumber:  t.weekNumber,
+              year:        taskYear,
               phase:       t.phase,
               title:       title.trim(),
               description: description.trim(),
@@ -92,8 +93,7 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
             })
           )
         );
-        done = Math.min(i + BATCH, total);
-        setProgress({ done, total });
+        setProgress({ done: Math.min(i + BATCH, total), total });
       }
       onComplete(affectedWeeks);
       onClose();
@@ -136,7 +136,7 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
           padding: "1.25rem 1.5rem", borderBottom: "1px solid #E2E8F0", flexShrink: 0,
         }}>
           <h2 style={{ fontSize: "1rem", fontWeight: 700, color: "#0C4A6E", margin: 0 }}>
-            🔁 Recurring Tasks
+            🔁 Recurring Tasks · {year}
           </h2>
           <button
             onClick={onClose}
@@ -324,7 +324,7 @@ export default function RecurringTaskModal({ currentUser, onClose, onComplete })
               padding: "0.875rem 1rem",
             }}>
               <div style={{ fontSize: "0.95rem", fontWeight: 700, color: "#0C4A6E" }}>
-                📋 {totalTasks} task{totalTasks !== 1 ? "s" : ""} will be created
+                📋 {totalTasks} task{totalTasks !== 1 ? "s" : ""} will be created in {year}
               </div>
               <div style={{ fontSize: "0.8rem", color: "#64748B", marginTop: "0.3rem" }}>
                 {weekCount} week{weekCount !== 1 ? "s" : ""} · {selectedSemCount} semester{selectedSemCount !== 1 ? "s" : ""} · {selectedPhaseCount} phase{selectedPhaseCount !== 1 ? "s" : ""}

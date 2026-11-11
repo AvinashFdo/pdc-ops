@@ -7,6 +7,7 @@ import TaskDetailModal from "../components/TaskDetailModal";
 import ConfirmModal from "../components/ConfirmModal";
 import RecurringTaskModal from "../components/RecurringTaskModal";
 import { useIsMobile } from "../hooks/useIsMobile";
+import { YEARS } from "../constants/years";
 
 // ── constants ──────────────────────────────────────────────────────────────────
 const PHASES = [
@@ -55,6 +56,13 @@ function avatarColor(name) {
 
 function semesterOf(week) {
   return SEMESTERS.find(s => week >= s.start && week <= s.end) || SEMESTERS[0];
+}
+
+function getInitialYear() {
+  const saved = Number(localStorage.getItem("pdc-selected-year"));
+  if (YEARS.includes(saved)) return saved;
+  const current = new Date().getFullYear();
+  return YEARS.includes(current) ? current : 2026;
 }
 
 function weekLabel(week) {
@@ -647,12 +655,31 @@ function PhaseColumn({ phase, label, color, tasks, canEdit, currentUser, updatin
   );
 }
 
+// ── YearSelector ──────────────────────────────────────────────────────────────
+function YearSelector({ year, onChange, isMobile }) {
+  return (
+    <select
+      value={year}
+      onChange={e => onChange(Number(e.target.value))}
+      aria-label="Year"
+      style={{
+        background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, color: "#1E293B",
+        padding: "6px 10px", fontSize: isMobile ? 16 : 14, fontWeight: 600,
+        cursor: "pointer", fontFamily: "inherit", outline: "none", flexShrink: 0,
+      }}
+    >
+      {YEARS.map(y => <option key={y} value={y}>{y}</option>)}
+    </select>
+  );
+}
+
 // ── ManualPage ────────────────────────────────────────────────────────────────
 export default function ManualPage({ currentUser, onTogglePrintView }) {
   const [selectedWeek, setSelectedWeek] = useState(() => {
     const saved = Number(localStorage.getItem("pdc-current-week"));
     return saved >= 1 && saved <= 52 ? saved : 1;
   });
+  const [selectedYear, setSelectedYear] = useState(getInitialYear);
   const [tasks, setTasks]               = useState({ P: [], D: [], C: [] });
   const [loading, setLoading]           = useState(true);
   const [error, setError]               = useState(null);
@@ -674,7 +701,13 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
   const [showRecurringModal, setShowRecurringModal] = useState(false);
   const [copyTarget, setCopyTarget]               = useState(null);
   const [showCopyDropdown, setShowCopyDropdown]   = useState(false);
+  const [showYearCopyConfirm, setShowYearCopyConfirm] = useState(false);
+  const [yearCopy, setYearCopy]                   = useState(null);   // { target, week } while running
+  const [yearCopyMessage, setYearCopyMessage]     = useState(null);   // { text, warn }
+  const yearCopyRunningRef = useRef(false);
+  const yearCopyTimerRef   = useRef(null);
 
+  const yearRef = useRef(selectedYear);
   const isMountRef = useRef(true);
   const copyDropdownRef = useRef(null);
   const canEdit = currentUser?.role === "Admin" && editMode;
@@ -701,6 +734,19 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
     localStorage.setItem("pdc-current-week", selectedWeek);
   }, [selectedWeek]);
 
+  // persist selected year across page refreshes
+  useEffect(() => {
+    localStorage.setItem("pdc-selected-year", selectedYear);
+  }, [selectedYear]);
+
+  function changeYear(year) {
+    if (!YEARS.includes(year) || year === selectedYear) return;
+    yearRef.current = year;
+    setWeekDotData({});
+    setTasks({ P: [], D: [], C: [] });
+    setSelectedYear(year);
+  }
+
   // close copy dropdown on outside click
   useEffect(() => {
     if (!showCopyDropdown) return;
@@ -719,18 +765,22 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
     fetchTasks(selectedWeek);
   }, [selectedWeek]);
 
-  // on mount: load initial week then background-fill dot data for all other weeks
+  // on mount and whenever the year changes: load the current week then background-fill dot data for all other weeks
   useEffect(() => {
-    const initWeek = selectedWeek; // closure captures initial value
+    const initWeek = selectedWeek; // closure captures value at the time the year changed
+    const year = selectedYear;
+    let cancelled = false;
     async function init() {
-      await fetchTasks(initWeek);
+      await fetchTasks(initWeek, year);
       const others = Array.from({ length: 52 }, (_, i) => i + 1).filter(w => w !== initWeek);
       const BATCH = 5;
       for (let i = 0; i < others.length; i += BATCH) {
+        if (cancelled) return;
         await Promise.all(
           others.slice(i, i + BATCH).map(async w => {
             try {
-              const { data } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: w } });
+              const { data } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: w, year } });
+              if (cancelled) return;
               const arr = Array.isArray(data) ? data : [];
               setWeekDotData(prev => ({
                 ...prev,
@@ -748,13 +798,16 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
       }
     }
     init();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { cancelled = true; };
+  }, [selectedYear]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function fetchTasks(week) {
+  async function fetchTasks(week, year = selectedYear) {
     setLoading(true);
     setError(null);
+    let stale = false;
     try {
-      const { data } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: week } });
+      const { data } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: week, year } });
+      if (year !== yearRef.current) { stale = true; return; }
       const grouped = { P: [], D: [], C: [] };
       for (const t of (Array.isArray(data) ? data : [])) {
         if (grouped[t.phase] !== undefined) grouped[t.phase].push(t);
@@ -769,9 +822,10 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
         },
       }));
     } catch {
-      setError("Failed to load tasks.");
+      if (year === yearRef.current) setError("Failed to load tasks.");
+      else stale = true;
     } finally {
-      setLoading(false);
+      if (!stale) setLoading(false);
     }
   }
 
@@ -866,6 +920,7 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
     setShowCopyConfirm(false);
     setCopySuccess(false);
     const dotUpdates = {};
+    const copyYear = selectedYear;
     try {
       for (let batchStart = 1; batchStart <= 17; batchStart += 3) {
         const batchWeeks = [];
@@ -874,12 +929,12 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
         }
         setCopyProgress({ week: batchStart });
         await Promise.all(batchWeeks.map(async (w) => {
-          const { data: sem1Tasks } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: w } });
+          const { data: sem1Tasks } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: w, year: copyYear } });
           for (const task of (Array.isArray(sem1Tasks) ? sem1Tasks : [])) {
             const posts = [];
             if (target === "S2" || target === "S2S3") {
               posts.push(axios.post(`${API_URL}/tasks`, {
-                weekNumber: w + 17, phase: task.phase,
+                weekNumber: w + 17, year: copyYear, phase: task.phase,
                 title: task.title, description: task.description,
                 assignees: [], dueDate: "", status: "Not Started",
                 createdBy: currentUser, silent: true,
@@ -889,7 +944,7 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
             }
             if (target === "S3" || target === "S2S3") {
               posts.push(axios.post(`${API_URL}/tasks`, {
-                weekNumber: w + 34, phase: task.phase,
+                weekNumber: w + 34, year: copyYear, phase: task.phase,
                 title: task.title, description: task.description,
                 assignees: [], dueDate: "", status: "Not Started",
                 createdBy: currentUser, silent: true,
@@ -903,11 +958,107 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
       }
       setCopyProgress(null);
       setCopySuccess(true);
-      setWeekDotData(prev => ({ ...prev, ...dotUpdates }));
-      fetchTasks(selectedWeek);
+      if (copyYear === yearRef.current) {
+        setWeekDotData(prev => ({ ...prev, ...dotUpdates }));
+        fetchTasks(selectedWeek, copyYear);
+      }
     } catch (err) {
       console.error("Copy failed:", err);
       setCopyProgress(null);
+    }
+  }
+
+  useEffect(() => () => clearTimeout(yearCopyTimerRef.current), []);
+
+  async function handleCopyYear() {
+    if (yearCopyRunningRef.current) return;
+    yearCopyRunningRef.current = true;
+    setShowYearCopyConfirm(false);
+    clearTimeout(yearCopyTimerRef.current);
+    setYearCopyMessage(null);
+
+    const sourceYear = selectedYear;
+    const targetYear = selectedYear + 1;
+    const user = { id: currentUser.id, name: currentUser.name, email: currentUser.email };
+    const weeks = Array.from({ length: 52 }, (_, i) => i + 1);
+    const BATCH = 5;
+    const keyOf = (week, phase, title) => `${week}|${phase}|${String(title ?? "").trim().toLowerCase()}`;
+    const existing = new Set();
+    const unknownTargetWeeks = new Set();
+    let created = 0, skipped = 0, failed = 0;
+
+    setYearCopy({ target: targetYear, week: 1 });
+    try {
+      // 1) learn what already exists in the target year
+      for (let i = 0; i < weeks.length; i += BATCH) {
+        await Promise.all(weeks.slice(i, i + BATCH).map(async w => {
+          try {
+            const { data } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: w, year: targetYear } });
+            for (const t of (Array.isArray(data) ? data : [])) existing.add(keyOf(w, t.phase, t.title));
+          } catch (err) {
+            console.error(`Copy year: failed to read ${targetYear} week ${w}:`, err);
+            unknownTargetWeeks.add(w);
+          }
+        }));
+      }
+
+      // 2) copy the source year, skipping anything that already exists
+      for (let i = 0; i < weeks.length; i += BATCH) {
+        setYearCopy({ target: targetYear, week: weeks[i] });
+        const toCreate = [];
+        await Promise.all(weeks.slice(i, i + BATCH).map(async w => {
+          let data;
+          try {
+            ({ data } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: w, year: sourceYear } }));
+          } catch (err) {
+            console.error(`Copy year: failed to read ${sourceYear} week ${w}:`, err);
+            failed += 1;
+            return;
+          }
+          const sourceTasks = Array.isArray(data) ? data : [];
+          if (unknownTargetWeeks.has(w)) {
+            failed += sourceTasks.length;
+            return;
+          }
+          for (const t of sourceTasks) {
+            const key = keyOf(w, t.phase, t.title);
+            if (existing.has(key)) { skipped += 1; continue; }
+            existing.add(key);
+            toCreate.push({ w, t });
+          }
+        }));
+
+        for (let j = 0; j < toCreate.length; j += BATCH) {
+          await Promise.all(toCreate.slice(j, j + BATCH).map(async ({ w, t }) => {
+            try {
+              await axios.post(`${API_URL}/tasks`, {
+                weekNumber: w,
+                year: Number(targetYear),
+                phase: t.phase,
+                title: t.title,
+                description: t.description ?? "",
+                assignees: [],
+                cc: [],
+                dueDate: "",
+                createdBy: user,
+                silent: true,
+              });
+              created += 1;
+            } catch (err) {
+              console.error(`Copy year: failed to create "${t.title}" in week ${w}:`, err);
+              failed += 1;
+            }
+          }));
+        }
+      }
+    } finally {
+      yearCopyRunningRef.current = false;
+      setYearCopy(null);
+      let text = `Copied ${created} task${created === 1 ? "" : "s"} to ${targetYear}`;
+      if (skipped > 0) text += ` (${skipped} skipped as duplicates)`;
+      if (failed > 0) text += ` (${failed} failed, run it again to retry)`;
+      setYearCopyMessage({ text, warn: failed > 0 });
+      yearCopyTimerRef.current = setTimeout(() => setYearCopyMessage(null), 6000);
     }
   }
 
@@ -919,7 +1070,9 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
         affectedWeeks.slice(i, i + BATCH).map(async w => {
           if (w === selectedWeek) return; // already refreshed by fetchTasks
           try {
-            const { data } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: w } });
+            const year = selectedYear;
+            const { data } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: w, year } });
+            if (year !== yearRef.current) return;
             const arr = Array.isArray(data) ? data : [];
             setWeekDotData(prev => ({
               ...prev,
@@ -1019,9 +1172,12 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
 
         {/* sticky header - desktop only */}
         {!isMobile && (
-          <div style={S.mainHeader}>
-            <h1 style={S.weekTitle}>Week {selectedWeek}</h1>
-            <span style={S.semesterChip}>{currentSem?.label}</span>
+          <div style={{ ...S.mainHeader, display: "flex", alignItems: "center", justifyContent: "space-between", gap: "1rem" }}>
+            <div>
+              <h1 style={S.weekTitle}>Week {selectedWeek} - {selectedYear}</h1>
+              <span style={S.semesterChip}>{currentSem?.label}</span>
+            </div>
+            <YearSelector year={selectedYear} onChange={changeYear} isMobile={false} />
           </div>
         )}
 
@@ -1031,7 +1187,7 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
             position: "sticky", top: "56px", zIndex: 9,
             background: "#fff", borderBottom: "1px solid #E2E8F0",
             padding: "10px 16px", display: "flex", alignItems: "center",
-            gap: "8px", flexShrink: 0,
+            gap: "8px", flexShrink: 0, flexWrap: "wrap",
           }}>
             <button
               onClick={() => setSelectedWeek(w => Math.max(1, w - 1))}
@@ -1074,6 +1230,9 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
                 <option key={s.label} value={s.label}>{s.label}</option>
               ))}
             </select>
+            <div style={{ width: "100%", display: "flex", justifyContent: "center" }}>
+              <YearSelector year={selectedYear} onChange={changeYear} isMobile />
+            </div>
           </div>
         )}
 
@@ -1197,9 +1356,10 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
                 <div ref={copyDropdownRef} style={{ position: "relative", ...(isMobile ? { flex: 1 } : {}) }}>
                   <button
                     onClick={() => setShowCopyDropdown(v => !v)}
+                    disabled={yearCopy !== null}
                     style={{
                       background: "#1E293B", color: "white", borderRadius: 6,
-                      border: "none", cursor: "pointer", fontFamily: "inherit",
+                      border: "none", cursor: yearCopy ? "not-allowed" : "pointer", opacity: yearCopy ? 0.6 : 1, fontFamily: "inherit",
                       display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
                       width: isMobile ? "100%" : "auto",
                       ...(isMobile
@@ -1242,6 +1402,45 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
                     </div>
                   )}
                 </div>
+              )}
+              {currentUser?.role === "Admin" && YEARS.includes(selectedYear + 1) && (
+                yearCopy ? (
+                  <span style={{
+                    fontSize: "12px", color: "#475569", fontWeight: 500,
+                    ...(isMobile ? { flex: 1, display: "flex", alignItems: "center", justifyContent: "center" } : {}),
+                  }}>
+                    Copying to {yearCopy.target}… week {yearCopy.week} of 52
+                  </span>
+                ) : yearCopyMessage ? (
+                  <span style={{
+                    fontSize: "12px", fontWeight: 600,
+                    color: yearCopyMessage.warn ? "#B45309" : "#059669",
+                    ...(isMobile ? { flex: 1, display: "flex", alignItems: "center", justifyContent: "center" } : {}),
+                  }}>
+                    {yearCopyMessage.text}
+                  </span>
+                ) : (
+                  <button
+                    onClick={() => setShowYearCopyConfirm(true)}
+                    disabled={copyProgress !== null}
+                    style={{
+                      background: "#1E293B", color: "white", borderRadius: 6,
+                      border: "none", fontFamily: "inherit",
+                      cursor: copyProgress ? "not-allowed" : "pointer", opacity: copyProgress ? 0.6 : 1,
+                      display: "flex", alignItems: "center", justifyContent: "center", gap: "6px",
+                      ...(isMobile
+                        ? { flex: 1, fontSize: "11px", padding: "6px 4px", fontWeight: 600 }
+                        : { padding: "6px 13px", fontSize: 12, fontWeight: 600 }
+                      ),
+                    }}
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+                    </svg>
+                    {isMobile ? `To ${selectedYear + 1}` : `Copy to ${selectedYear + 1}`}
+                  </button>
+                )
               )}
               <button
                 onClick={onTogglePrintView}
@@ -1392,6 +1591,7 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
       {taskForm.open && (
         <TaskForm
           weekNumber={selectedWeek}
+          year={selectedYear}
           phase={taskForm.phase}
           currentUser={currentUser}
           onClose={() => setTaskForm({ open: false, phase: null })}
@@ -1442,11 +1642,11 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
             copyTarget === "S3" ? "Copy Autumn to Summer" :
             "Copy Autumn to Spring & Summer"
           }
-          message={`This will copy all task titles and descriptions from Autumn into matching weeks of ${
+          message={`Copy all Autumn task titles and descriptions into ${
             copyTarget === "S2" ? "Spring" :
             copyTarget === "S3" ? "Summer" :
             "Spring and Summer"
-          }. Due dates and assignees will not be copied. Existing tasks in the target semester${copyTarget === "S2S3" ? "s" : ""} will not be affected.`}
+          } in ${selectedYear}. Due dates and assignees will not be copied. Existing tasks will not be affected.`}
           confirmLabel="Copy"
           confirmColor="#0C4A6E"
           onConfirm={() => handleCopyToSem23(copyTarget)}
@@ -1454,10 +1654,23 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
         />
       )}
 
+      {/* copy year confirm modal */}
+      {showYearCopyConfirm && (
+        <ConfirmModal
+          title={`Copy ${selectedYear} to ${selectedYear + 1}`}
+          message={`This will copy the title, description and phase of every task in ${selectedYear} into the same weeks of ${selectedYear + 1}. Due dates, assignees and CC are not copied, status is reset to Not Started, and no emails are sent. Tasks that already exist in ${selectedYear + 1} (same week, phase and title) are skipped, so it is safe to run again.`}
+          confirmLabel="Copy"
+          confirmColor="#0C4A6E"
+          onConfirm={handleCopyYear}
+          onClose={() => setShowYearCopyConfirm(false)}
+        />
+      )}
+
       {/* recurring tasks modal */}
       {showRecurringModal && (
         <RecurringTaskModal
           currentUser={currentUser}
+          year={selectedYear}
           onClose={() => setShowRecurringModal(false)}
           onComplete={handleRecurringComplete}
         />

@@ -238,7 +238,7 @@ function PhaseTag({ phase }) {
 }
 
 // ── TaskForm ──────────────────────────────────────────────────────────────────
-export default function TaskForm({ weekNumber, phase, currentUser, onClose, onTaskCreated }) {
+export default function TaskForm({ weekNumber, year, phase, currentUser, onClose, onTaskCreated }) {
   const [title, setTitle]             = useState("");
   const [description, setDescription] = useState("");
   const [dueDate, setDueDate]         = useState("");
@@ -324,6 +324,7 @@ export default function TaskForm({ weekNumber, phase, currentUser, onClose, onTa
     try {
       const { data } = await axios.post(`${API_URL}/tasks`, {
         weekNumber,
+        year: Number(year),
         phase,
         title: title.trim(),
         description: description.trim(),

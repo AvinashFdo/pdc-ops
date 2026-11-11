@@ -216,7 +216,9 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
     new Set(task.assignees?.map(a => a.id) || [])
   );
   const [searchQuery, setSearchQuery]   = useState("");
-  const [ccUsers, setCcUsers]           = useState([]);
+  const [ccEmails, setCcEmails]         = useState(
+    () => new Set((task.cc || []).map(c => c.email.toLowerCase()))
+  );
   const [ccSearch, setCcSearch]         = useState("");
 
   const [users, setUsers]               = useState([]);
@@ -252,13 +254,10 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
     load();
   }, []);
 
-  // pre-populate CC selection from task.cc once users have loaded
-  useEffect(() => {
-    if (usersLoading || !task.cc?.length) return;
-    const ccEmails = new Set(task.cc.map(c => c.email));
-    setCcUsers(users.filter(u => ccEmails.has(u.email)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [usersLoading]);
+  // selected CC users: only active fetched users, and never someone who is also an assignee
+  const ccUsers = users.filter(
+    u => ccEmails.has(u.email.toLowerCase()) && !selectedIds.has(u.id)
+  );
 
   function toggleAssignee(userId) {
     setSelectedIds(prev => {
@@ -269,15 +268,16 @@ export default function TaskEditForm({ task, onClose, onTaskUpdated }) {
   }
 
   function toggleCc(user) {
-    setCcUsers(prev =>
-      prev.some(u => u.id === user.id)
-        ? prev.filter(u => u.id !== user.id)
-        : [...prev, user]
-    );
+    const email = user.email.toLowerCase();
+    setCcEmails(prev => {
+      const next = new Set(prev);
+      next.has(email) ? next.delete(email) : next.add(email);
+      return next;
+    });
   }
 
   function handleClose() {
-    setCcUsers([]);
+    setCcEmails(new Set());
     setCcSearch("");
     onClose();
   }

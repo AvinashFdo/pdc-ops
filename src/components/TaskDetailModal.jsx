@@ -113,7 +113,7 @@ export default function TaskDetailModal({ task, currentUser, onClose, onStatusCh
               background: "rgba(255,255,255,0.15)", borderRadius: "9999px",
               padding: "0.1rem 0.5rem",
             }}>
-              Week {task.weekNumber}
+              Week {task.weekNumber}, {task.year ?? 2026}
             </span>
           </div>
           <button

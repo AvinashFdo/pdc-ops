@@ -1,6 +1,14 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { API_URL } from "../auth/authConfig";
+import { YEARS } from "../constants/years";
+
+function getInitialYear() {
+  const saved = Number(localStorage.getItem("pdc-selected-year"));
+  if (YEARS.includes(saved)) return saved;
+  const current = new Date().getFullYear();
+  return YEARS.includes(current) ? current : 2026;
+}
 
 const SEMESTERS = [
   { label: "Autumn", start: 1,  end: 17, semNum: 1 },
@@ -12,11 +20,23 @@ const SEMESTERS = [
 const PHASE_COLORS = { P: "#C2622D", D: "#2E6FA3", C: "#3A7D5B" };
 const PHASE_LABELS = { P: "Plan",    D: "Deliver", C: "Close"   };
 
-export default function PrintPreview({ currentUser, onBack }) {
-  const [allTasks, setAllTasks] = useState(null);
-  const [loadError, setLoadError] = useState(null);
+export default function PrintPreview({ onBack }) {
+  const [year, setYear] = useState(getInitialYear);
+  // results are tagged with the year they were fetched for; a mismatch means "still loading"
+  const [loaded, setLoaded] = useState(null);       // { year, tasks }
+  const [failed, setFailed] = useState(null);       // { year, message }
+
+  const allTasks = loaded && loaded.year === year ? loaded.tasks : null;
+  const loadError = failed && failed.year === year ? failed.message : null;
 
   useEffect(() => {
+    const previousTitle = document.title;
+    document.title = `PDC Operations Manual ${year}`;
+    return () => { document.title = previousTitle; };
+  }, [year]);
+
+  useEffect(() => {
+    let cancelled = false;
     async function fetchAll() {
       const result = {};
       const weeks = Array.from({ length: 52 }, (_, i) => i + 1);
@@ -26,7 +46,7 @@ export default function PrintPreview({ currentUser, onBack }) {
           await Promise.all(
             weeks.slice(i, i + BATCH).map(async w => {
               try {
-                const { data } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: w } });
+                const { data } = await axios.get(`${API_URL}/tasks`, { params: { weekNumber: w, year } });
                 const arr = Array.isArray(data) ? data : [];
                 result[w] = {
                   P: arr.filter(t => t.phase === "P"),
@@ -39,13 +59,14 @@ export default function PrintPreview({ currentUser, onBack }) {
             })
           );
         }
-        setAllTasks(result);
+        if (!cancelled) setLoaded({ year, tasks: result });
       } catch {
-        setLoadError("Failed to load tasks. Please try again.");
+        if (!cancelled) setFailed({ year, message: "Failed to load tasks. Please try again." });
       }
     }
     fetchAll();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { cancelled = true; };
+  }, [year]);
 
   // ── error ────────────────────────────────────────────────────────────────────
   if (loadError) {
@@ -123,13 +144,25 @@ export default function PrintPreview({ currentUser, onBack }) {
         }}>
           <div>
             <h1 style={{ fontSize: "1.75rem", fontWeight: 800, color: "#0F2850", margin: "0 0 0.3rem" }}>
-              PDC Operations Manual
+              PDC Operations Manual {year}
             </h1>
             <p style={{ fontSize: "0.8rem", color: "#64748B", margin: 0, fontWeight: 500, letterSpacing: "0.04em" }}>
               PREPARE · DELIVER · CLOSE - Academic Operations Team
             </p>
           </div>
           <div className="pdc-print-hide" style={{ display: "flex", gap: "0.625rem", flexShrink: 0, alignItems: "center" }}>
+            <select
+              value={year}
+              onChange={e => setYear(Number(e.target.value))}
+              aria-label="Year"
+              style={{
+                background: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, color: "#1E293B",
+                padding: "6px 10px", fontSize: 14, fontWeight: 600,
+                cursor: "pointer", fontFamily: "inherit", outline: "none",
+              }}
+            >
+              {YEARS.map(y => <option key={y} value={y}>{y}</option>)}
+            </select>
             <button
               onClick={onBack}
               style={{
@@ -279,7 +312,7 @@ export default function PrintPreview({ currentUser, onBack }) {
         })}
 
         <div style={{ textAlign: "center", padding: "0.75rem", color: "#CBD5E1", fontSize: "0.7rem" }}>
-          PDC Operations Manual - NEXT Education Group
+          PDC Operations Manual {year} - NEXT Education Group
         </div>
 
       </div>

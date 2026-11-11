@@ -3,6 +3,7 @@ import axios from "axios";
 import { API_URL } from "../auth/authConfig";
 import { useIsMobile } from "../hooks/useIsMobile";
 import TaskDetailModal from "../components/TaskDetailModal";
+import { YEARS } from "../constants/years";
 
 // ── constants ──────────────────────────────────────────────────────────────────
 const TOTAL_WEEKS = 52;
@@ -359,7 +360,11 @@ export default function DashboardPage({ currentUser }) {
   const [usersLoading, setUsersLoading] = useState(true);
 
   const [allTasks, setAllTasks]         = useState([]);
-  const [tasksLoading, setTasksLoading] = useState(true);
+  const [loadedYear, setLoadedYear]     = useState(null);
+  const [year, setYear]                 = useState(() => {
+    const current = new Date().getFullYear();
+    return YEARS.includes(current) ? current : 2026;
+  });
 
   const [selectedPersonId, setSelectedPersonId] = useState("");
   const [selectedStatus, setSelectedStatus]     = useState("All Statuses");
@@ -383,23 +388,23 @@ export default function DashboardPage({ currentUser }) {
 
   // fetch all tasks across all weeks in parallel
   useEffect(() => {
+    let cancelled = false;
     async function load() {
-      try {
-        const weekNumbers = Array.from({ length: TOTAL_WEEKS }, (_, i) => i + 1);
-        const results = await Promise.all(
-          weekNumbers.map(w =>
-            axios.get(`${API_URL}/tasks`, { params: { weekNumber: w } })
-              .then(res => res.data)
-              .catch(() => [])
-          )
-        );
-        setAllTasks(results.flat());
-      } finally {
-        setTasksLoading(false);
-      }
+      const weekNumbers = Array.from({ length: TOTAL_WEEKS }, (_, i) => i + 1);
+      const results = await Promise.all(
+        weekNumbers.map(w =>
+          axios.get(`${API_URL}/tasks`, { params: { weekNumber: w, year } })
+            .then(res => (Array.isArray(res.data) ? res.data : []).map(t => ({ ...t, year })))
+            .catch(() => [])
+        )
+      );
+      if (cancelled) return;
+      setAllTasks(results.flat());
+      setLoadedYear(year);
     }
     load();
-  }, []);
+    return () => { cancelled = true; };
+  }, [year]);
 
   const selectedPerson = users.find(u => u.id === selectedPersonId) || null;
   const hasStatusFilter = selectedStatus !== "All Statuses";
@@ -438,14 +443,14 @@ export default function DashboardPage({ currentUser }) {
       .sort((a, b) => a.weekNumber - b.weekNumber),
   })).filter(g => g.tasks.length > 0);
 
-  const loading = usersLoading || tasksLoading;
+  const loading = usersLoading || loadedYear !== year;
 
   return (
     <div style={{ ...S.page, padding: isMobile ? "1rem" : "2rem" }}>
       {/* header */}
       <div>
         <h1 style={S.pageTitle}>Dashboard</h1>
-        <p style={S.pageSubtitle}>All tasks across all weeks, filtered by person and status.</p>
+        <p style={S.pageSubtitle}>All tasks across all weeks in {year}, filtered by person and status.</p>
       </div>
 
       {/* filters */}
@@ -459,6 +464,18 @@ export default function DashboardPage({ currentUser }) {
             onClear={() => setSelectedPersonId("")}
             isMobile={isMobile}
           />
+        </div>
+        <div style={S.formGroup}>
+          <label style={S.label}>Year</label>
+          <select
+            style={{ ...S.select, ...(isMobile ? { fontSize: "16px" } : {}) }}
+            value={year}
+            onChange={e => setYear(Number(e.target.value))}
+          >
+            {YEARS.map(y => (
+              <option key={y} value={y}>{y}</option>
+            ))}
+          </select>
         </div>
         <div style={S.formGroup}>
           <label style={S.label}>Status</label>

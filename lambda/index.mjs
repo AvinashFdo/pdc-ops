@@ -19,6 +19,11 @@ const AZURE_TENANT_ID = process.env.AZURE_TENANT_ID;
 const AZURE_CLIENT_ID = process.env.AZURE_CLIENT_ID;
 const AZURE_CLIENT_SECRET = process.env.AZURE_CLIENT_SECRET;
 const MAIL_SENDER     = process.env.MAIL_SENDER;
+const DEFAULT_YEAR    = 2026;
+
+function isValidYear(y) {
+  return Number.isInteger(y) && y >= 2000 && y <= 2100;
+}
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -137,7 +142,7 @@ function buildAssignmentEmailHtml(task, assigneeName) {
               <tr>
                 <td style="padding:20px 24px;">
                   <p style="margin:0 0 4px;">
-                    <span style="display:inline-block;padding:2px 10px;border-radius:9999px;font-size:11px;font-weight:700;background:${phaseColor}22;color:${phaseColor};border:1px solid ${phaseColor}44;">${escHtml(phaseLabel)} &middot; Week ${escHtml(String(task.weekNumber))}</span>
+                    <span style="display:inline-block;padding:2px 10px;border-radius:9999px;font-size:11px;font-weight:700;background:${phaseColor}22;color:${phaseColor};border:1px solid ${phaseColor}44;">${escHtml(phaseLabel)} &middot; Week ${escHtml(String(task.weekNumber))}, ${escHtml(String(task.year ?? DEFAULT_YEAR))}</span>
                   </p>
                   <h2 style="margin:10px 0 0;font-size:17px;font-weight:700;color:#0C4A6E;">${escHtml(task.title)}</h2>
                   ${task.description ? `<p style="margin:8px 0 0;font-size:14px;color:#64748B;line-height:1.6;">${escHtml(task.description)}</p>` : ""}
@@ -218,7 +223,7 @@ function buildReminderEmailHtml(task, assigneeName, type) {
               <tr>
                 <td style="padding:20px 24px;">
                   <p style="margin:0 0 4px;">
-                    <span style="display:inline-block;padding:2px 10px;border-radius:9999px;font-size:11px;font-weight:700;background:${phaseColor}22;color:${phaseColor};border:1px solid ${phaseColor}44;">${escHtml(pc.label)} &middot; Week ${escHtml(String(task.weekNumber))}</span>
+                    <span style="display:inline-block;padding:2px 10px;border-radius:9999px;font-size:11px;font-weight:700;background:${phaseColor}22;color:${phaseColor};border:1px solid ${phaseColor}44;">${escHtml(pc.label)} &middot; Week ${escHtml(String(task.weekNumber))}, ${escHtml(String(task.year ?? DEFAULT_YEAR))}</span>
                   </p>
                   <h2 style="margin:10px 0 0;font-size:17px;font-weight:700;color:#0C4A6E;">${escHtml(task.title)}</h2>
                   ${task.description ? `<p style="margin:8px 0 0;font-size:14px;color:#64748B;line-height:1.6;">${escHtml(task.description)}</p>` : ""}
@@ -331,9 +336,14 @@ async function deleteUser(id) {
 
 // ── Tasks ─────────────────────────────────────────────────────────────────────
 
-async function getTasksByWeek(weekNumber) {
+async function getTasksByWeek(weekNumber, yearParam) {
   if (!weekNumber) {
     return response(400, { error: "weekNumber query parameter is required" });
+  }
+
+  const year = yearParam === undefined || yearParam === null ? DEFAULT_YEAR : Number(yearParam);
+  if (!isValidYear(year)) {
+    return response(400, { error: "year must be an integer between 2000 and 2100" });
   }
 
   const result = await db.send(
@@ -341,7 +351,11 @@ async function getTasksByWeek(weekNumber) {
       TableName: TASKS_TABLE,
       IndexName: "weekNumber-phase-index",
       KeyConditionExpression: "weekNumber = :w",
-      ExpressionAttributeValues: { ":w": Number(weekNumber) },
+      FilterExpression: year === DEFAULT_YEAR
+        ? "attribute_not_exists(#yr) OR #yr = :y"
+        : "#yr = :y",
+      ExpressionAttributeNames: { "#yr": "year" },
+      ExpressionAttributeValues: { ":w": Number(weekNumber), ":y": year },
     })
   );
 
@@ -357,16 +371,22 @@ async function getTask(id) {
 }
 
 async function createTask(body) {
-  const { weekNumber, phase, title, description, dueDate, assignees, createdBy, silent, cc } =
+  const { weekNumber, phase, title, description, dueDate, assignees, createdBy, silent, cc, year } =
     JSON.parse(body ?? "{}");
 
   if (!weekNumber || !phase || !title || !createdBy) {
     return response(400, { error: "weekNumber, phase, title, and createdBy are required" });
   }
 
+  const taskYear = year === undefined || year === null ? DEFAULT_YEAR : Number(year);
+  if (!isValidYear(taskYear)) {
+    return response(400, { error: "year must be an integer between 2000 and 2100" });
+  }
+
   const item = {
     id: randomUUID(),
     weekNumber: Number(weekNumber),
+    year: taskYear,
     phase,
     title,
     description: description ?? "",
@@ -528,7 +548,7 @@ export const handler = async (event) => {
 
     // ── Tasks ──────────────────────────────────────────────────────────────
     if (method === "GET" && path === "/tasks") {
-      return await getTasksByWeek(event.queryStringParameters?.weekNumber);
+      return await getTasksByWeek(event.queryStringParameters?.weekNumber, event.queryStringParameters?.year);
     }
     if (method === "POST" && path === "/tasks") {
       return await createTask(event.body);
