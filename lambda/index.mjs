@@ -20,6 +20,7 @@ const AZURE_CLIENT_ID = process.env.AZURE_CLIENT_ID;
 const AZURE_CLIENT_SECRET = process.env.AZURE_CLIENT_SECRET;
 const MAIL_SENDER     = process.env.MAIL_SENDER;
 const DEFAULT_YEAR    = 2026;
+const SETTING_PREFIX  = "setting#";
 
 function isValidYear(y) {
   return Number.isInteger(y) && y >= 2000 && y <= 2100;
@@ -268,7 +269,10 @@ function buildReminderEmailHtml(task, assigneeName, type) {
 
 async function getUsers() {
   const result = await db.send(new ScanCommand({ TableName: USERS_TABLE }));
-  return response(200, result.Items ?? []);
+  const users = (result.Items ?? []).filter(
+    item => !String(item.id).startsWith(SETTING_PREFIX)
+  );
+  return response(200, users);
 }
 
 async function createUser(body) {
@@ -294,6 +298,7 @@ async function createUser(body) {
 }
 
 async function updateUser(id, body) {
+  if (String(id).startsWith(SETTING_PREFIX)) return response(404, { error: "User not found" });
   const fields = JSON.parse(body ?? "{}");
   const allowed = ["name", "email", "role", "active"];
   const updates = Object.fromEntries(
@@ -330,8 +335,38 @@ async function updateUser(id, body) {
 }
 
 async function deleteUser(id) {
+  if (String(id).startsWith(SETTING_PREFIX)) return response(404, { error: "User not found" });
   await db.send(new DeleteCommand({ TableName: USERS_TABLE, Key: { id } }));
   return response(200, { message: "User deleted" });
+}
+
+// ── Settings (stored in the users table as "setting#{key}" items) ─────────────
+
+async function getSetting(key) {
+  const result = await db.send(
+    new GetCommand({ TableName: USERS_TABLE, Key: { id: SETTING_PREFIX + key } })
+  );
+  if (!result.Item) return response(200, { key, year: null });
+  const { id: _id, updatedAt: _updatedAt, ...value } = result.Item;
+  return response(200, { key, ...value });
+}
+
+async function updateSetting(key, body) {
+  if (key !== "default-year") {
+    return response(400, { error: 'Unknown setting key. Only "default-year" is supported' });
+  }
+  const { year } = JSON.parse(body ?? "{}");
+  const yearNum = year === undefined || year === null ? NaN : Number(year);
+  if (!isValidYear(yearNum)) {
+    return response(400, { error: "year must be an integer between 2000 and 2100" });
+  }
+  await db.send(
+    new PutCommand({
+      TableName: USERS_TABLE,
+      Item: { id: SETTING_PREFIX + key, year: yearNum, updatedAt: new Date().toISOString() },
+    })
+  );
+  return response(200, { key, year: yearNum });
 }
 
 // ── Tasks ─────────────────────────────────────────────────────────────────────
@@ -558,6 +593,13 @@ export const handler = async (event) => {
       if (method === "GET")    return await getTask(taskIdMatch[1]);
       if (method === "PUT")    return await updateTask(taskIdMatch[1], event.body);
       if (method === "DELETE") return await deleteTask(taskIdMatch[1]);
+    }
+
+    // ── Settings ───────────────────────────────────────────────────────────
+    const settingMatch = path.match(/^\/settings\/([^/]+)$/);
+    if (settingMatch) {
+      if (method === "GET") return await getSetting(settingMatch[1]);
+      if (method === "PUT") return await updateSetting(settingMatch[1], event.body);
     }
 
     return response(404, { error: "Not found" });

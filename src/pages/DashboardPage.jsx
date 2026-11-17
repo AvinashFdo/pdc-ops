@@ -353,7 +353,7 @@ function PersonSearchSelect({ users, selectedPerson, onSelect, onClear, isMobile
 }
 
 // ── DashboardPage ─────────────────────────────────────────────────────────────
-export default function DashboardPage({ currentUser }) {
+export default function DashboardPage({ currentUser, defaultYear }) {
   const isMobile = useIsMobile();
 
   const [users, setUsers]               = useState([]);
@@ -362,6 +362,7 @@ export default function DashboardPage({ currentUser }) {
   const [allTasks, setAllTasks]         = useState([]);
   const [loadedYear, setLoadedYear]     = useState(null);
   const [year, setYear]                 = useState(() => {
+    if (YEARS.includes(defaultYear)) return defaultYear;
     const current = new Date().getFullYear();
     return YEARS.includes(current) ? current : 2026;
   });

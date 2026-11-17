@@ -1,8 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { API_URL } from "../auth/authConfig";
 import { useIsMobile } from "../hooks/useIsMobile";
 import ConfirmModal from "../components/ConfirmModal";
+import { YEARS } from "../constants/years";
 
 // ── email domain options ────────────────────────────────────────────────────────
 const EMAIL_DOMAINS = [
@@ -273,8 +274,51 @@ export default function UsersPage() {
   const [formError, setFormError]   = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmModal, setConfirmModal] = useState(null);
+  const [defaultYear, setDefaultYear]       = useState(null);
+  const [settingLoading, setSettingLoading] = useState(true);
+  const [settingSaving, setSettingSaving]   = useState(false);
+  const [settingMsg, setSettingMsg]         = useState(null); // { text, error }
+  const settingTimerRef = useRef(null);
 
   useEffect(() => { fetchUsers(); }, []);
+
+  // load the saved default year; nothing is saved until the admin changes it
+  useEffect(() => {
+    let cancelled = false;
+    const current = new Date().getFullYear();
+    const fallback = YEARS.includes(current) ? current : 2026;
+    axios.get(`${API_URL}/settings/default-year`)
+      .then(({ data }) => {
+        if (cancelled) return;
+        setDefaultYear(YEARS.includes(data?.year) ? data.year : fallback);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setDefaultYear(fallback);
+        setSettingMsg({ text: "Could not load the saved default year.", error: true });
+      })
+      .finally(() => { if (!cancelled) setSettingLoading(false); });
+    return () => { cancelled = true; clearTimeout(settingTimerRef.current); };
+  }, []);
+
+  async function handleDefaultYearChange(value) {
+    const next = Number(value);
+    const previous = defaultYear;
+    clearTimeout(settingTimerRef.current);
+    setDefaultYear(next);
+    setSettingSaving(true);
+    setSettingMsg(null);
+    try {
+      await axios.put(`${API_URL}/settings/default-year`, { year: next });
+      setSettingMsg({ text: "Saved", error: false });
+      settingTimerRef.current = setTimeout(() => setSettingMsg(null), 2000);
+    } catch {
+      setDefaultYear(previous);
+      setSettingMsg({ text: "Failed to save. Please try again.", error: true });
+    } finally {
+      setSettingSaving(false);
+    }
+  }
 
   async function fetchUsers() {
     setLoading(true);
@@ -397,6 +441,56 @@ export default function UsersPage() {
           </button>
         </div>
       )}
+
+      {/* app settings card */}
+      <div style={{ ...S.card, border: "1px solid #E2E8F0" }}>
+        <div style={S.cardHead}>
+          <span style={S.cardTitle}>App Settings</span>
+        </div>
+        <div style={{
+          padding: "1rem 1.5rem",
+          display: "flex",
+          gap: "1rem",
+          ...(isMobile
+            ? { flexDirection: "column", alignItems: "stretch" }
+            : { alignItems: "center", justifyContent: "space-between" }),
+        }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: "0.875rem", fontWeight: 600, color: "#1E293B" }}>Default Year</div>
+            <div style={{ fontSize: "0.78rem", color: "#64748B", marginTop: "0.2rem" }}>
+              Year shown when users open the app. Users can still switch years during their session.
+            </div>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", flexShrink: 0 }}>
+            {settingLoading ? (
+              <span style={{ fontSize: "0.8rem", color: "#94A3B8" }}>Loading…</span>
+            ) : (
+              <>
+                {settingMsg && (
+                  <span style={{ fontSize: "0.78rem", fontWeight: 600, color: settingMsg.error ? "#DC2626" : "#059669" }}>
+                    {settingMsg.text}
+                  </span>
+                )}
+                <select
+                  value={defaultYear ?? ""}
+                  onChange={e => handleDefaultYearChange(e.target.value)}
+                  disabled={settingSaving}
+                  aria-label="Default year"
+                  style={{
+                    ...S.select,
+                    width: isMobile ? "100%" : "auto",
+                    fontSize: isMobile ? "16px" : "0.875rem",
+                    opacity: settingSaving ? 0.6 : 1,
+                    cursor: settingSaving ? "not-allowed" : "pointer",
+                  }}
+                >
+                  {YEARS.map(y => <option key={y} value={y}>{y}</option>)}
+                </select>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
 
       {/* user list card */}
       <div style={S.card}>

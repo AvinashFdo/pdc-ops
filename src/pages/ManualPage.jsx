@@ -7,7 +7,7 @@ import TaskDetailModal from "../components/TaskDetailModal";
 import ConfirmModal from "../components/ConfirmModal";
 import RecurringTaskModal from "../components/RecurringTaskModal";
 import { useIsMobile } from "../hooks/useIsMobile";
-import { YEARS } from "../constants/years";
+import { YEARS, getInitialYear } from "../constants/years";
 
 // ── constants ──────────────────────────────────────────────────────────────────
 const PHASES = [
@@ -56,13 +56,6 @@ function avatarColor(name) {
 
 function semesterOf(week) {
   return SEMESTERS.find(s => week >= s.start && week <= s.end) || SEMESTERS[0];
-}
-
-function getInitialYear() {
-  const saved = Number(localStorage.getItem("pdc-selected-year"));
-  if (YEARS.includes(saved)) return saved;
-  const current = new Date().getFullYear();
-  return YEARS.includes(current) ? current : 2026;
 }
 
 function weekLabel(week) {
@@ -674,12 +667,12 @@ function YearSelector({ year, onChange, isMobile }) {
 }
 
 // ── ManualPage ────────────────────────────────────────────────────────────────
-export default function ManualPage({ currentUser, onTogglePrintView }) {
+export default function ManualPage({ currentUser, defaultYear, onTogglePrintView }) {
   const [selectedWeek, setSelectedWeek] = useState(() => {
     const saved = Number(localStorage.getItem("pdc-current-week"));
     return saved >= 1 && saved <= 52 ? saved : 1;
   });
-  const [selectedYear, setSelectedYear] = useState(getInitialYear);
+  const [selectedYear, setSelectedYear] = useState(() => getInitialYear(defaultYear));
   const [tasks, setTasks]               = useState({ P: [], D: [], C: [] });
   const [loading, setLoading]           = useState(true);
   const [error, setError]               = useState(null);
@@ -734,13 +727,14 @@ export default function ManualPage({ currentUser, onTogglePrintView }) {
     localStorage.setItem("pdc-current-week", selectedWeek);
   }, [selectedWeek]);
 
-  // persist selected year across page refreshes
-  useEffect(() => {
-    localStorage.setItem("pdc-selected-year", selectedYear);
-  }, [selectedYear]);
-
+  // called only from the year dropdown (desktop and mobile), so the stored pick is always a user choice
   function changeYear(year) {
     if (!YEARS.includes(year) || year === selectedYear) return;
+    try {
+      sessionStorage.setItem("pdc-selected-year", year);
+    } catch {
+      // storage unavailable - the pick just won't survive a refresh
+    }
     yearRef.current = year;
     setWeekDotData({});
     setTasks({ P: [], D: [], C: [] });

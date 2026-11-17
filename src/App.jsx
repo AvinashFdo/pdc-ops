@@ -22,7 +22,13 @@ export default function App() {
   )
   const [printView, setPrintView] = useState(window.location.pathname === '/print')
   const [dashboardView, setDashboardView] = useState(window.location.pathname === '/dashboard')
+  const [defaultYear, setDefaultYear] = useState(null)
   const blockBackRef = useRef(null)
+
+  // the year pick used to live in localStorage; remove it so old values cannot override the default
+  useEffect(() => {
+    try { localStorage.removeItem('pdc-selected-year') } catch { /* storage unavailable */ }
+  }, [])
 
   // handle MSAL redirect on first load
   useEffect(() => {
@@ -49,6 +55,13 @@ export default function App() {
           u => u.email.toLowerCase() === email.toLowerCase() && u.active
         )
         if (match) {
+          try {
+            const { data: setting } = await axios.get(`${API_URL}/settings/default-year`)
+            setDefaultYear(Number.isInteger(setting?.year) ? setting.year : null)
+          } catch (err) {
+            console.error('Failed to fetch default year:', err)
+            setDefaultYear(null)
+          }
           setAppUser(match)
           window.history.replaceState(null, '', '/')
           window.history.pushState(null, '', '/')
@@ -193,12 +206,12 @@ export default function App() {
       />
       <div style={{ paddingTop: 56 }}>
         {printView
-          ? <PrintPreview currentUser={appUser} onBack={() => { window.history.pushState({ view: 'manual' }, '', '/'); setPrintView(false) }} />
+          ? <PrintPreview currentUser={appUser} defaultYear={defaultYear} onBack={() => { window.history.pushState({ view: 'manual' }, '', '/'); setPrintView(false) }} />
           : dashboardView && appUser.role === 'Admin'
-            ? <DashboardPage currentUser={appUser} />
+            ? <DashboardPage currentUser={appUser} defaultYear={defaultYear} />
             : currentView === 'users' && appUser.role === 'Admin'
               ? <UsersPage />
-              : <ManualPage currentUser={appUser} onTogglePrintView={handleTogglePrintView} />
+              : <ManualPage currentUser={appUser} defaultYear={defaultYear} onTogglePrintView={handleTogglePrintView} />
         }
       </div>
     </div>

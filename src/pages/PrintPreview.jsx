@@ -1,14 +1,7 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { API_URL } from "../auth/authConfig";
-import { YEARS } from "../constants/years";
-
-function getInitialYear() {
-  const saved = Number(localStorage.getItem("pdc-selected-year"));
-  if (YEARS.includes(saved)) return saved;
-  const current = new Date().getFullYear();
-  return YEARS.includes(current) ? current : 2026;
-}
+import { YEARS, getInitialYear } from "../constants/years";
 
 const SEMESTERS = [
   { label: "Autumn", start: 1,  end: 17, semNum: 1 },
@@ -20,8 +13,8 @@ const SEMESTERS = [
 const PHASE_COLORS = { P: "#C2622D", D: "#2E6FA3", C: "#3A7D5B" };
 const PHASE_LABELS = { P: "Plan",    D: "Deliver", C: "Close"   };
 
-export default function PrintPreview({ onBack }) {
-  const [year, setYear] = useState(getInitialYear);
+export default function PrintPreview({ defaultYear, onBack }) {
+  const [year, setYear] = useState(() => getInitialYear(defaultYear));
   // results are tagged with the year they were fetched for; a mismatch means "still loading"
   const [loaded, setLoaded] = useState(null);       // { year, tasks }
   const [failed, setFailed] = useState(null);       // { year, message }
